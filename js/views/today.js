@@ -1,0 +1,212 @@
+// Today dashboard.
+(function (R) {
+  const A = R.actions;
+
+  R.views.today = function () {
+    const key = R.ui.date;
+    const day = R.peekDay(key) || R.emptyDay();
+    const T = R.state.targets;
+    const t = R.dayTotals(day);
+    const calT = R.calTarget(day);
+    const score = R.dayScore(day);
+    const st = R.streaks();
+    const remaining = Math.round(calT - t.cal);
+
+    const mini = (label, val, target, unit, color) => {
+      const p = target ? val / target : 0;
+      return `<div class="mini">
+        <div class="mini-ring">${R.ring(p, color, 50, 6)}<div class="pct">${Math.round(p * 100)}%</div></div>
+        <div class="meta"><b class="num">${R.fmt(val)}<span class="muted" style="font-weight:500;font-size:12px"> / ${R.fmt(target)}${unit}</span></b><span>${label}</span></div>
+      </div>`;
+    };
+
+    const macro = (label, v, target, color) => `<div class="macro"><b>${label}</b>${R.bar(target ? v / target : 0, color)}<span class="num muted">${R.fmt(v)} / ${R.fmt(target)} g</span></div>`;
+
+    const lw = R.latestWeight(key);
+    const avg = R.weightAvg7(key);
+    const todayW = R.state.weights[key];
+
+    const mealRows = day.meals.map((m, i) => {
+      const s = R.sumItems(m);
+      return `<div class="item tap" data-act="goFood">
+        <div class="grow"><div class="name">Meal ${i + 1}</div><div class="sub">${m.length ? R.esc(m.map((it) => it.name).slice(0, 3).join(', ')) + (m.length > 3 ? '…' : '') : 'Nothing logged'}</div></div>
+        <div class="kcal num">${m.length ? R.fmt(s[0]) : '–'}</div>
+      </div>`;
+    }).join('');
+
+    const workouts = day.workouts.length
+      ? day.workouts.map((w) => `<div class="item"><div class="grow"><div class="name">${R.esc(w.type)}${w.quick ? ' ✓' : ''}</div><div class="sub">${w.duration ? w.duration + ' min · ' : ''}${w.exercises && w.exercises.length ? w.exercises.length + ' exercises · ' : ''}${R.fmt(R.workoutCalories(w))} kcal</div></div></div>`).join('')
+      : `<div class="empty">No workout logged.</div>`;
+
+    const sleepH = day.sleep.h;
+    const moods = ['😫', '😕', '😐', '🙂', '😄'];
+
+    const isToday = key === R.todayKey();
+    return `${isToday ? R.coachCardHtml() : ''}
+    <div class="card">
+      <div class="hero">
+        <div class="score-ring">${R.ring(score / 100, 'var(--accent)', 132, 12)}
+          <div class="ring-center"><div class="big num">${score}</div><div class="lbl">Day score</div></div>
+        </div>
+        <div class="rings">
+          ${mini('Calories', Math.round(t.cal), calT, '', 'var(--c-cal)')}
+          ${mini('Protein', Math.round(t.protein), T.protein, 'g', 'var(--c-protein)')}
+          ${mini('Water', R.U.vol(day.water), R.U.vol(T.water), R.metric() ? ' ml' : ' oz', 'var(--c-water)')}
+          ${mini('Steps', day.steps, T.steps, '', 'var(--c-steps)')}
+        </div>
+      </div>
+      <div class="divider"></div>
+      <div class="row between wrap">
+        <div class="row wrap" style="gap:8px">
+          <span class="badge">🔥 ${st.logged} day streak</span>
+          <span class="badge" style="background:color-mix(in srgb, var(--c-protein) 14%, transparent);color:var(--c-protein)">💪 ${st.protein} protein days</span>
+        </div>
+        <div class="small muted num">${remaining >= 0 ? `<b class="accent">${R.fmt(remaining)}</b> kcal left` : `<b style="color:var(--danger)">${R.fmt(-remaining)}</b> kcal over`}${t.burned ? ` · ${R.fmt(t.burned)} burned` : ''}</div>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <div class="card-head"><h3>Macros</h3><div class="row" style="gap:6px"><button class="btn sm" data-act="scanToday">📷 Scan</button><button class="btn sm primary" data-act="goFood">+ Log food</button></div></div>
+        <div class="stack">
+          ${macro('Protein', t.protein, T.protein, 'var(--c-protein)')}
+          ${macro('Carbs', t.carbs, T.carbs, 'var(--c-carbs)')}
+          ${macro('Fat', t.fat, T.fat, 'var(--c-fat)')}
+          ${macro('Fiber', t.fiber, T.fiber, 'var(--c-cal)')}
+          <div class="macro"><b>Sugar</b><span></span><span class="num muted">${R.fmt(t.sugar)} g</span></div>
+        </div>
+      </div>
+
+      ${isToday ? R.checkinCardHtml() : ''}
+
+      ${microsCard(day)}
+
+      <div class="card">
+        <div class="card-head"><h3>Meals</h3><span class="small muted num">${R.fmt(t.cal)} kcal</span></div>
+        <div class="list">${mealRows}</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>💧 Water</h3><span class="num"><b>${R.fmt(R.U.vol(day.water))}</b> <span class="muted">/ ${R.fmt(R.U.vol(T.water))} ${R.U.vu()}</span></span></div>
+        ${R.bar(day.water / T.water, 'var(--c-water)')}
+        <div class="quick" style="margin-top:12px">
+          ${(R.metric() ? [[250, '+250 ml'], [500, '+500 ml'], [750, '+750 ml'], [-250, '−250']] : [[8, '+8 oz'], [16, '+16 oz'], [24, '+24 oz'], [-8, '−8']])
+            .map(([v, l]) => `<button class="btn ${v < 0 ? 'ghost' : ''}" data-act="water" data-v="${R.U.volIn(v)}">${l}</button>`).join('')}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>👟 Steps</h3><button class="btn sm ghost num" data-act="setSteps"><b>${R.fmt(day.steps)}</b>&nbsp;<span class="muted">/ ${R.fmt(T.steps)}</span> ✎</button></div>
+        ${R.bar(day.steps / T.steps, 'var(--c-steps)')}
+        <div class="quick" style="margin-top:12px">
+          <button class="btn" data-act="steps" data-v="1000">+1k</button>
+          <button class="btn" data-act="steps" data-v="2500">+2.5k</button>
+          <button class="btn" data-act="steps" data-v="5000">+5k</button>
+          <button class="btn ghost" data-act="steps" data-v="-1000">−1k</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>😴 Sleep</h3><span class="small muted">target ${T.sleep} h</span></div>
+        <div class="row between wrap">
+          <div class="stepper">
+            <button class="icon-btn" data-act="sleepH" data-v="-0.5">−</button>
+            <div class="val num">${sleepH == null ? '–' : R.fmt(sleepH, 1)}<span class="muted" style="font-size:14px"> h</span></div>
+            <button class="icon-btn" data-act="sleepH" data-v="0.5">+</button>
+          </div>
+          <div class="stars" aria-label="Sleep quality">
+            ${[1, 2, 3, 4, 5].map((q) => `<button class="${day.sleep.q >= q ? 'on' : ''}" data-act="sleepQ" data-v="${q}" aria-label="Quality ${q}">★</button>`).join('')}
+          </div>
+        </div>
+        <div class="chips" style="margin-top:12px">
+          ${[6, 7, 8, 9].map((h) => `<button class="chip ${sleepH === h ? 'on' : ''}" data-act="sleepSet" data-v="${h}">${h} h</button>`).join('')}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>⚖️ Weight</h3><span class="small muted">${avg ? `7-day avg <b class="num" style="color:var(--text)">${R.fmtW(avg)}</b>` : ''}</span></div>
+        <div class="row">
+          <input type="number" inputmode="decimal" step="0.1" id="wIn" aria-label="Weight in ${R.U.wu()}" placeholder="${lw ? R.U.w(lw.lb) : R.U.wu()}" value="${todayW != null ? R.U.w(todayW) : ''}" data-enter="saveWeight" />
+          <span class="muted" style="flex:none">${R.U.wu()}</span>
+          <button class="btn primary" data-act="saveWeight">${todayW != null ? 'Update' : 'Log'}</button>
+        </div>
+        <div class="small muted" style="margin-top:8px">${lw ? `Last: <b class="num">${R.fmtW(lw.lb)}</b> · ${R.prettyDate(lw.date)}` : 'Log your weight each morning for the best trend.'}</div>
+        ${bmiLine(lw)}
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>🏋️ Workouts</h3>
+          <div class="row" style="gap:6px">
+            <button class="btn sm" data-act="quickTrain">✓ Trained</button>
+            <button class="btn sm primary" data-act="goWorkouts">+ Log</button>
+          </div>
+        </div>
+        <div class="list">${workouts}</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Mood & supplements</h3></div>
+        <div class="moods">${moods.map((m, i) => `<button class="${day.mood === i + 1 ? 'on' : ''}" data-act="mood" data-v="${i + 1}">${m}</button>`).join('')}</div>
+        <div class="chips" style="margin-top:12px">
+          ${R.state.supplements.length ? R.state.supplements.map((s) => `<button class="chip ${day.supps[s] ? 'on' : ''}" data-act="supp" data-v="${R.esc(s)}">${day.supps[s] ? '✓ ' : ''}${R.esc(s)}</button>`).join('') : '<span class="small muted">Add supplements in Settings.</span>'}
+        </div>
+      </div>
+    </div>`;
+  };
+
+  function microsCard(day) {
+    const m = R.dayMicros(day);
+    if (!m.count) return '';
+    return `<div class="card">
+      <div class="card-head"><h3>🧪 Vitamins & minerals</h3><span class="small muted">from ${m.count} scanned item${m.count === 1 ? '' : 's'}</span></div>
+      ${R.microsHtml(m.t, 1, m.other)}
+    </div>`;
+  }
+
+  function bmiLine(lw) {
+    const p = R.state.profile;
+    const b = R.bmi(lw ? lw.lb : p.weightLb, p.heightIn);
+    if (!b) return '';
+    const info = R.bmiInfo(b);
+    return `<div class="divider"></div>
+      <div class="row between" style="gap:8px"><div class="small"><b>BMI ${R.fmt(b, 1)}</b> · <span style="color:${info.color};font-weight:600">${info.label}</span></div>
+      <button class="btn sm ghost" data-act="tab" data-tab="bmi">Details</button></div>`;
+  }
+
+  // Opens the scanner (camera starts automatically).
+  A.scanToday = () => R.openScanner(null);
+
+  const edit = (fn) => { fn(R.getDay(R.ui.date)); R.save(); R.render(); };
+
+  A.water = (el) => edit((d) => {
+    d.water = Math.max(0, d.water + +el.dataset.v);
+    if (+el.dataset.v > 0) R.state.lastWaterAt = Date.now();
+  });
+  A.steps = (el) => edit((d) => { d.steps = Math.max(0, d.steps + +el.dataset.v); });
+  A.setSteps = () => {
+    const d = R.peekDay(R.ui.date);
+    R.numberSheet('Steps today', d ? d.steps : 0, 'steps', (v) => edit((day) => { day.steps = Math.max(0, Math.round(v)); }), 1);
+  };
+  A.sleepH = (el) => edit((d) => {
+    const cur = d.sleep.h == null ? 7 : d.sleep.h;
+    d.sleep.h = Math.max(0, Math.min(16, cur + +el.dataset.v));
+  });
+  A.sleepSet = (el) => edit((d) => { d.sleep.h = +el.dataset.v; });
+  A.sleepQ = (el) => edit((d) => { d.sleep.q = d.sleep.q === +el.dataset.v ? null : +el.dataset.v; });
+  A.mood = (el) => edit((d) => { d.mood = d.mood === +el.dataset.v ? null : +el.dataset.v; });
+  A.supp = (el) => edit((d) => { const s = el.dataset.v; d.supps[s] = !d.supps[s]; });
+  A.saveWeight = () => {
+    const raw = parseFloat(document.getElementById('wIn').value);
+    const v = isNaN(raw) ? NaN : R.U.wIn(raw);
+    if (isNaN(v) || v < 50 || v > 700) { R.toast('Enter your weight in ' + R.U.wu()); return; }
+    R.state.weights[R.ui.date] = Math.round(v * 10) / 10;
+    if (R.ui.date === R.todayKey() && R.state.profile) {
+      R.state.profile.weightLb = R.state.weights[R.ui.date];
+      if (!R.state.customTargets) R.state.targets = R.calcTargets(R.state.profile);
+    }
+    R.save(); R.render(); R.toast('Weight saved');
+  };
+  A.quickTrain = () => edit((d) => { d.workouts.push({ id: R.uid('w'), type: 'Gym', quick: true, duration: null, cal: null, exercises: [] }); R.toast('Workout ticked ✓'); });
+  A.goFood = () => R.setTab('food');
+  A.goWorkouts = () => R.setTab('workouts');
+})(window.R = window.R || {});

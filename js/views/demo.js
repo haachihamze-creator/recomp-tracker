@@ -1,0 +1,117 @@
+// Exercise demos: animated start/end positions + step-by-step instructions.
+// Images and instructions come from the open "free-exercise-db" project (github.com/yuhonas/free-exercise-db).
+(function (R) {
+  const A = R.actions;
+  const BASE = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
+
+  // Our exercise name (lowercase) -> [database id, isSimilarMovement]
+  const MAP = {
+    'barbell back squat': ['Barbell_Squat'], 'squat': ['Barbell_Squat'], 'goblet squat': ['Goblet_Squat'], 'bodyweight squat': ['Bodyweight_Squat'],
+    'leg press': ['Leg_Press'], 'dumbbell split squat': ['Split_Squat_with_Dumbbells'], 'bulgarian split squat': ['Split_Squat_with_Dumbbells'],
+    'romanian deadlift': ['Romanian_Deadlift'], 'dumbbell romanian deadlift': ['Stiff-Legged_Dumbbell_Deadlift'],
+    'single-leg hip hinge': ['Kettlebell_One-Legged_Deadlift', true], 'deadlift': ['Barbell_Deadlift'], 'dumbbell deadlift': ['Stiff-Legged_Dumbbell_Deadlift', true],
+    'glute bridge': ['Butt_Lift_Bridge'], 'barbell bench press': ['Barbell_Bench_Press_-_Medium_Grip'], 'bench press': ['Barbell_Bench_Press_-_Medium_Grip'],
+    'dumbbell floor press': ['Dumbbell_Floor_Press'], 'push-up': ['Pushups'], 'incline dumbbell press': ['Incline_Dumbbell_Press'],
+    'incline dumbbell press (bench or floor)': ['Incline_Dumbbell_Press'], 'decline push-up': ['Decline_Push-Up'], 'explosive push-up': ['Plyo_Push-up'],
+    'overhead press': ['Barbell_Shoulder_Press'], 'dumbbell shoulder press': ['Dumbbell_Shoulder_Press'],
+    'barbell row': ['Bent_Over_Barbell_Row'], 'one-arm dumbbell row': ['One-Arm_Dumbbell_Row'], 'inverted row': ['Inverted_Row'],
+    'inverted row (under a sturdy table)': ['Inverted_Row'], 'seated cable row': ['Seated_Cable_Rows'], 'chest-supported dumbbell row': ['Dumbbell_Incline_Row'],
+    'lat pulldown / pull-up': ['Wide-Grip_Lat_Pulldown'], 'lat pulldown': ['Wide-Grip_Lat_Pulldown'], 'pull-up': ['Pullups'],
+    'pull-up or band pulldown': ['Pullups'], 'pull-up (door bar) or negatives': ['Pullups'],
+    'walking lunge': ['Bodyweight_Walking_Lunge'], 'dumbbell walking lunge': ['Dumbbell_Lunges'], 'reverse lunge': ['Crossover_Reverse_Lunge', true], 'lunges': ['Dumbbell_Lunges'],
+    'hip thrust': ['Barbell_Hip_Thrust'], 'dumbbell hip thrust': ['Barbell_Hip_Thrust', true], 'single-leg glute bridge': ['Single_Leg_Glute_Bridge'],
+    'lying leg curl': ['Lying_Leg_Curls'], 'leg curl': ['Lying_Leg_Curls'], 'dumbbell hamstring curl': ['Lying_Leg_Curls', true],
+    'standing calf raise': ['Standing_Calf_Raises'], 'calf raise': ['Standing_Calf_Raises'], 'dumbbell calf raise': ['Standing_Dumbbell_Calf_Raise'],
+    'cable lateral raise': ['Cable_Seated_Lateral_Raise'], 'dumbbell lateral raise': ['Side_Lateral_Raise'], 'lateral raise': ['Side_Lateral_Raise'],
+    'face pull': ['Face_Pull'], 'dumbbell rear-delt fly': ['Seated_Bent-Over_Rear_Delt_Raise'],
+    'barbell curl': ['Barbell_Curl'], 'dumbbell curl': ['Dumbbell_Bicep_Curl'], 'chin-up': ['Chin-Up'], 'chin-up (slow lowering)': ['Chin-Up'],
+    'tricep rope pushdown': ['Triceps_Pushdown_-_Rope_Attachment'], 'tricep pushdown': ['Triceps_Pushdown_-_Rope_Attachment'],
+    'overhead dumbbell extension': ['Standing_Dumbbell_Triceps_Extension'], 'bench dip': ['Bench_Dips'], 'dips': ['Parallel_Bar_Dip'],
+    'cable crunch': ['Cable_Crunch'], 'dead bug': ['Dead_Bug'], 'plank': ['Plank'], 'hanging leg raise': ['Hanging_Leg_Raise'],
+    'russian twist': ['Russian_Twist'], 'side plank': ['Side_Bridge'], "farmer's carry": ['Farmers_Walk'], "dumbbell farmer's carry": ['Farmers_Walk'],
+    'kettlebell swing': ['One-Arm_Kettlebell_Swings', true], 'dumbbell swing': ['One-Arm_Kettlebell_Swings', true],
+    'broad jump': ['Standing_Long_Jump'], 'box jump': ['Front_Box_Jump'], 'box jump (sturdy step)': ['Front_Box_Jump'], 'squat jump': ['Freehand_Jump_Squat'],
+    'med ball slam': ['One-Arm_Medicine_Ball_Slam', true], 'med ball or dumbbell slam': ['One-Arm_Medicine_Ball_Slam', true],
+    'mountain climbers': ['Mountain_Climbers'], 'lateral bounds': ['Lateral_Bound'], 'jump rope': ['Rope_Jumping'],
+    'leg extension': ['Leg_Extensions'],
+  };
+
+  // Our own coaching cues for moves without pictures.
+  const CUES = {
+    'pike push-up': ['Start in a push-up, then walk your feet in so your hips point up (upside-down V).', 'Bend your elbows and lower the top of your head toward the floor between your hands.', 'Press back up until your arms are straight. Keep your hips high the whole time.'],
+    'towel row (door anchor)': ['Loop a strong towel around a closed door’s handles, hold both ends and lean back with straight arms.', 'Pull your chest toward the door, squeezing your shoulder blades together.', 'Lower slowly. Walk your feet closer to the door to make it harder.'],
+    'sliding leg curl (towel)': ['Lie on your back, heels on a towel (on a smooth floor), hips lifted in a bridge.', 'Pull your heels toward your butt while keeping your hips up.', 'Slide back out slowly. That lowering part works your hamstrings hardest.'],
+    'single-leg calf raise': ['Stand on one foot on a step, heel hanging off, holding a wall for balance.', 'Rise up onto your toes as high as you can and pause for a second.', 'Lower slowly until you feel a stretch in your calf. Switch legs.'],
+    'wall handstand hold': ['Start with your back to a wall in a push-up position, then walk your feet up the wall.', 'Walk your hands in until your body is nearly upright; push the floor away and keep your core tight.', 'Hold, breathe, then walk back down slowly. Stop if you feel pressure in your head or wrists.'],
+    'prone y-t-w raise': ['Lie face down, forehead on a towel, arms out in front.', 'Lift your arms into a Y, then a T, then bend elbows into a W, squeezing your shoulder blades each time.', 'Move slowly with thumbs pointing up. Light weights or no weight.'],
+    'bear crawl': ['Start on hands and knees, then lift your knees 2–3 cm off the floor.', 'Crawl forward moving opposite hand and foot together, keeping your back flat.', 'Take small steps and keep your hips low and steady.'],
+    'skater jumps': ['Stand on your right leg, knee slightly bent.', 'Jump sideways to the left and land softly on your left leg, swinging your arms like a speed skater.', 'Hold the landing for a moment, then jump back. Keep it controlled.'],
+    'agility ladder drills': ['Lay a ladder (or tape lines) on the floor.', 'Run through with quick feet: one foot in each square, then two feet in each, then side-steps.', 'Stay on the balls of your feet and pump your arms. Speed comes after clean footwork.'],
+    '5-10-5 cone shuttle': ['Place 3 cones 5 yards (≈4.5 m) apart in a line. Start at the middle one.', 'Sprint 5 yards to one side and touch the line, sprint 10 yards to the far side, then 5 back to the middle.', 'Stay low on the turns and push off hard with your outside leg.'],
+    'sprint intervals (60 m)': ['Warm up well first.', 'Sprint 60 m at full effort, staying tall and driving your arms.', 'Walk back to recover fully before the next one.'],
+    'copenhagen plank': ['Lie on your side with your top leg resting on a bench (inside of the knee or ankle on top).', 'Lift your hips so your body makes a straight line, bottom leg off the floor.', 'Hold, keeping hips high. Start with the knee on the bench if it’s too hard.'],
+    'world’s greatest stretch': ['Step into a deep lunge with your right foot forward and put your left hand on the floor.', 'Drop your right elbow toward your right foot, then rotate and reach your right arm to the ceiling.', 'Hold 2–3 seconds, then switch sides.'],
+    'lateral bounds': ['Stand on one leg.', 'Jump sideways as far as you can and land on the other leg, knee bent.', 'Stick the landing for a second before bounding back.'],
+    'burpees': ['From standing, squat down and put your hands on the floor.', 'Jump your feet back into a plank, then jump them back to your hands.', 'Explode up into a jump with arms overhead.'],
+    'mountain climbers': ['Start in a high plank, shoulders over your hands.', 'Drive one knee toward your chest, then switch legs quickly like running.', 'Keep your hips level and your core tight.'],
+    'jump rope': ['Hold the handles at hip height, elbows close to your sides.', 'Turn the rope with your wrists and jump just high enough to clear it.', 'Land softly on the balls of your feet.'],
+  };
+
+  const norm = (s) => String(s || '').trim().toLowerCase().replace(/[‘’]/g, "'");
+  R.demoInfo = function (name) {
+    const n = norm(name);
+    const m = MAP[n];
+    const cueKey = Object.keys(CUES).find((k) => norm(k) === n);
+    return { id: m ? m[0] : null, similar: !!(m && m[1]), cues: cueKey ? CUES[cueKey] : null, any: !!(m || cueKey) };
+  };
+  R.hasDemo = (name) => R.demoInfo(name).any;
+  R.demoBtn = (name) => `<button class="btn sm ghost demo-btn" data-act="openDemo" data-name="${R.esc(name)}" aria-label="Watch how to do ${R.esc(name)}">▶ Demo</button>`;
+
+  const cache = {};
+  async function loadInfo(id) {
+    if (cache[id]) return cache[id];
+    const res = await fetch(BASE + encodeURIComponent(id) + '.json');
+    if (!res.ok) throw new Error('not found');
+    cache[id] = await res.json();
+    return cache[id];
+  }
+
+  A.openDemo = (el) => {
+    const name = el.dataset.name;
+    const info = R.demoInfo(name);
+    const s = { type: 'demo', name, info, details: null, failed: false };
+    R.openSheet(s);
+    if (info.id) {
+      loadInfo(info.id).then((d) => { s.details = d; if (R.ui.sheet === s) R.renderSheet(); })
+        .catch(() => { s.failed = true; if (R.ui.sheet === s) R.renderSheet(); });
+    }
+  };
+
+  R.sheets.demo = (s) => {
+    const { info, details } = s;
+    const yt = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(s.name + ' exercise form');
+    let media = '';
+    if (info.id) {
+      media = `<div class="demo-anim" aria-label="Animated demonstration of ${R.esc(s.name)}">
+          <img src="${BASE}${info.id}/0.jpg" alt="${R.esc(s.name)}: start position" onerror="this.closest('.demo-anim').classList.add('noimg')" />
+          <img src="${BASE}${info.id}/1.jpg" alt="${R.esc(s.name)}: end position" class="frame2" onerror="this.closest('.demo-anim').classList.add('noimg')" />
+          <span class="demo-tag start">Start</span><span class="demo-tag end">Finish</span>
+          <div class="demo-noimg small muted">Pictures couldn't load. Check your internet connection.</div>
+        </div>
+        ${info.similar ? '<div class="tiny muted" style="margin-top:6px">Shows a very similar movement. Use the same form with your equipment.</div>' : ''}`;
+    } else {
+      media = `<div class="demo-anim noimg" style="min-height:90px"><div class="demo-noimg small muted" style="display:block">No pictures for this one. Follow the steps below.</div></div>`;
+    }
+    const steps = info.cues || (details && Array.isArray(details.instructions) && details.instructions.length ? details.instructions : null);
+    const muscles = details && details.primaryMuscles && details.primaryMuscles.length ? details.primaryMuscles.join(', ') : '';
+    return `${R.sheetHead(s.name, muscles ? 'Works: ' + R.esc(muscles) : 'How to do it')}
+      ${media}
+      <div class="label" style="margin-top:14px">How to do it</div>
+      ${steps ? `<ol class="demo-steps">${steps.map((x) => `<li>${R.esc(x)}</li>`).join('')}</ol>`
+        : info.id && !s.failed ? '<div class="small muted" style="margin-top:6px">Loading steps…</div>'
+        : '<div class="small muted" style="margin-top:6px">Steps unavailable right now.</div>'}
+      <div class="tip" style="margin-top:12px"><span>🛡️</span><span>Use a weight you can control for every rep. Stop if you feel sharp pain.</span></div>
+      <a class="btn block" style="margin-top:12px" href="${yt}" target="_blank" rel="noopener noreferrer">▶ Watch videos on YouTube ↗</a>
+      ${info.id ? '<p class="tiny muted" style="margin:10px 0 0">Pictures and steps: free-exercise-db (open source).</p>' : ''}`;
+  };
+})(window.R = window.R || {});

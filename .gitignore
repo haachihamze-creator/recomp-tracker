@@ -1,0 +1,8 @@
+# Copy made for Netlify uploads (same files as the root)
+upload-to-netlify/
+# Local Claude settings
+.claude/
+# OS clutter
+Thumbs.db
+.DS_Store
+node_modules/
