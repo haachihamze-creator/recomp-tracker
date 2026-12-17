@@ -25,16 +25,16 @@
     if (k === t) return 'Today';
     if (k === R.addDays(t, -1)) return 'Yesterday';
     if (k === R.addDays(t, 1)) return 'Tomorrow';
-    return R.parseKey(k).toLocaleDateString('en-US', opts || { weekday: 'short', month: 'short', day: 'numeric' });
+    return R.parseKey(k).toLocaleDateString(R.locale ? R.locale() : 'en-US', opts || { weekday: 'short', month: 'short', day: 'numeric' });
   };
-  R.shortDate = (k) => R.parseKey(k).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  R.shortDate = (k) => R.parseKey(k).toLocaleDateString(R.locale ? R.locale() : 'en-US', { month: 'short', day: 'numeric' });
 
   // ---------- Toasts ----------
   R.toast = function (msg, ms) {
     const box = document.getElementById('toasts');
     const el = document.createElement('div');
     el.className = 'toast';
-    el.textContent = msg;
+    el.textContent = R.tr ? R.tr(msg) : msg;
     box.appendChild(el);
     setTimeout(() => el.remove(), ms || 2600);
   };
@@ -58,6 +58,7 @@
     const scroll = el.scrollTop;
     el.innerHTML = '<div class="grab"></div>' + (fn ? fn(s) : '');
     el.scrollTop = scroll;
+    R.i18nApply && R.i18nApply(el);
     if (s.afterRender) s.afterRender();
     if (R.fillPhotos) R.fillPhotos();
   };

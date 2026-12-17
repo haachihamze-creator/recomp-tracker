@@ -163,3 +163,59 @@ create policy "photos update own" on storage.objects for update to authenticated
 drop policy if exists "photos delete own" on storage.objects;
 create policy "photos delete own" on storage.objects for delete to authenticated
   using (bucket_id = 'photos' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+-- ---------- Added 2026-12-16 (migration coach_atomic_limit_and_score_checks) ----------
+-- Coach daily limit: take a slot atomically (no race), give it back if the AI fails.
+create or replace function public.coach_take(p_user uuid, p_day date, p_limit int)
+returns int language sql security invoker set search_path = '' as $$
+  insert into public.coach_usage as cu (user_id, day, messages) values (p_user, p_day, 1)
+  on conflict (user_id, day) do update set messages = cu.messages + 1 where cu.messages < p_limit
+  returning messages;
+$$;
+create or replace function public.coach_refund(p_user uuid, p_day date)
+returns void language sql security invoker set search_path = '' as $$
+  update public.coach_usage set messages = greatest(messages - 1, 0) where user_id = p_user and day = p_day;
+$$;
+revoke all on function public.coach_take(uuid, date, int) from public, anon, authenticated;
+revoke all on function public.coach_refund(uuid, date) from public, anon, authenticated;
+grant execute on function public.coach_take(uuid, date, int) to service_role;
+grant execute on function public.coach_refund(uuid, date) to service_role;
+
+-- Leaderboard: only the current week, Monday starts, and points that add up.
+create or replace function public.weekly_scores_check()
+returns trigger language plpgsql security invoker set search_path = '' as $$
+declare
+  real_checkins int;
+begin
+  if extract(isodow from new.week_start) <> 1
+     or new.week_start < current_date - 7 or new.week_start > current_date + 1 then
+    raise exception 'Only the current week can be updated';
+  end if;
+  select coalesce(array_agg(least(greatest(coalesce(x, 0), 0), 100)), '{}')
+    into new.daily from (select unnest(new.daily[1:7]) as x) s;
+  select count(*) into real_checkins from public.checkins c
+   where c.user_id = new.user_id and c.day >= new.week_start and c.day < new.week_start + 7;
+  new.checkin_days := least(greatest(new.checkin_days, 0), real_checkins);
+  new.points := (select coalesce(sum(x), 0) from unnest(new.daily) x) + new.checkin_days * 15;
+  return new;
+end $$;
+revoke all on function public.weekly_scores_check() from public, anon, authenticated;
+drop trigger if exists weekly_scores_check on public.weekly_scores;
+create trigger weekly_scores_check before insert or update on public.weekly_scores
+  for each row execute function public.weekly_scores_check();
+
+-- ---------- Added 2026-12-16/17 (migrations admin_scan_push_launch, push_due_and_cron, pentest1_fixes) ----------
+-- These were applied directly to the live project. Summary (see the Supabase migration history for full SQL):
+--  * schema private: admins (owner user id), config (VAPID keys + cron secret, server-only), is_admin(), safe_num(),
+--    profiles_guard / checkins_guard / push_subs_limit / backups_limit triggers.
+--  * public.app_foods, public.announcements (read: signed-in; write: owner only), public.push_subs (own rows,
+--    known push hosts only, max 5 per person).
+--  * profiles: hidden_by_admin, last_seen (always server time), last_nudged, last_water_push, lang, water_push,
+--    tz_offset. Other users may only read id, display_name, show_on_leaderboard, goal, hidden_by_admin;
+--    your own full row comes from public.my_profile().
+--  * RPCs: am_i_admin, admin_stats, admin_players, admin_set_hidden (owner only), server_config + push_due
+--    (service role only), coach_take/refund + scan_take/refund (service role only).
+--  * weekly_scores_check: current week only, 1-D array, future days and days without logs count 0,
+--    check-ins capped to real uploaded check-in photos.
+--  * pg_cron job 'recomp-notify' runs the notify Edge Function hourly.
+--  * Size limits on user_data/backups; TRUNCATE/TRIGGER/REFERENCES revoked from users.

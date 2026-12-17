@@ -69,8 +69,17 @@
   };
   cloud.signOut = async () => {
     await flushNow();
+    for (let i = 0; i < 3 && (inflight || timer); i++) await flushNow();
+    // Don't leave this person's data on a shared device, unless it hasn't reached the cloud yet.
+    const uploaded = cloud.status === 'saved' && !cloud.remoteUnknown;
+    if (uploaded) {
+      try { localStorage.removeItem(R.KEY); localStorage.removeItem(baseKey()); } catch (e) {}
+    } else if (R.state) {
+      R.toast && R.toast('Some changes are not uploaded yet. They stay on this device and upload next time you sign in.', 7000);
+    }
     try { await sb.auth.signOut(); } catch (e) {}
-    cloud.user = null; cloud.profile = null;
+    cloud.user = null; cloud.profile = null; cloud.baseline = null; cloud.remoteAt = null; cloud.loadFailed = false;
+    cloud.isAdmin = false; cloud.announcements = [];
     R.state = null; R.KEY = null;
   };
 
@@ -81,55 +90,272 @@
     return { id: cloud.user.id, name, username: cloud.user.email || '' };
   };
 
+  // ---------- Safe merging between devices ----------
+  // "baseline" = the copy we last saw in the cloud. Comparing it with this device's copy (local)
+  // and the cloud's current copy (remote) tells us who changed what, so nobody's edits get lost.
+  const js = (v) => JSON.stringify(v === undefined ? null : v);
+  function mergeKeyed(b, l, r) {
+    b = b || {}; l = l || {};
+    const out = Object.assign({}, r || {});
+    new Set(Object.keys(b).concat(Object.keys(l))).forEach((k) => {
+      if (js(l[k]) === js(b[k])) return;          // this device didn't change it: keep the cloud's
+      if (l[k] === undefined) delete out[k]; else out[k] = l[k];
+    });
+    return out;
+  }
+  function mergeById(b, l, r) {
+    const map = (a) => new Map((Array.isArray(a) ? a : []).filter((x) => x && x.id != null).map((x) => [x.id, x]));
+    const B = map(b), L = map(l), out = map(r);
+    new Set([...B.keys(), ...L.keys()]).forEach((id) => {
+      if (js(L.get(id)) === js(B.get(id))) return;
+      if (!L.has(id)) out.delete(id); else out.set(id, L.get(id));
+    });
+    return [...out.values()];
+  }
+  function mergeDay(b, l, r) {
+    b = b || R.emptyDay();
+    const o = Object.assign({}, r);
+    Object.keys(Object.assign({}, b, l)).forEach((f) => {
+      if (f === 'meals') {
+        const bm = b.meals || [], lm = l.meals || [], rm = r.meals || [];
+        const n = Math.max(bm.length, lm.length, rm.length);
+        o.meals = [];
+        for (let i = 0; i < n; i++) o.meals.push(js(lm[i] || []) !== js(bm[i] || []) ? (lm[i] || []) : (rm[i] || []));
+        return;
+      }
+      if (js(l[f]) === js(b[f])) return;
+      if (l[f] === undefined) delete o[f]; else o[f] = l[f];
+    });
+    return o;
+  }
+  function mergeDays(b, l, r) {
+    b = b || {}; l = l || {};
+    const out = Object.assign({}, r || {});
+    new Set(Object.keys(b).concat(Object.keys(l))).forEach((k) => {
+      if (js(l[k]) === js(b[k])) return;
+      if (l[k] === undefined) { delete out[k]; return; }
+      out[k] = out[k] ? mergeDay(b[k], l[k], out[k]) : l[k];
+    });
+    return out;
+  }
+  const KEYED = ['weights', 'measurements', 'checkins', 'plan', 'settings', 'grocery'];
+  const BY_ID = ['photos', 'customFoods', 'presets'];
+  function merge3(base, local, remote) {
+    const out = {};
+    new Set(Object.keys(base || {}).concat(Object.keys(local || {}), Object.keys(remote || {}))).forEach((k) => {
+      const b = (base || {})[k], l = (local || {})[k], r = (remote || {})[k];
+      let v;
+      if (k === 'days') v = mergeDays(b, l, r);
+      else if (KEYED.includes(k)) v = mergeKeyed(b, l, r);
+      else if (BY_ID.includes(k)) v = mergeById(b, l, r);
+      else v = js(l) !== js(b) ? l : r;
+      if (v !== undefined) out[k] = v;
+    });
+    if (out.settings && local && local.settings) out.settings.ai = local.settings.ai; // AI key/model stay per device
+    return out;
+  }
+
+  cloud._merge3 = merge3; // exposed for testing
+  const baseKey = () => R.KEY + '.base';
+  function readBase() {
+    try { const b = JSON.parse(localStorage.getItem(baseKey()) || 'null'); cloud.baseline = b && b.data; cloud.remoteAt = b && b.at; }
+    catch (e) { cloud.baseline = null; cloud.remoteAt = null; }
+  }
+  function writeBase(data, at) {
+    // A separate copy: the live app state must never share objects with it.
+    const s = JSON.stringify({ at, data: data == null ? null : data });
+    const copy = JSON.parse(s);
+    cloud.baseline = copy.data; cloud.remoteAt = at;
+    try { localStorage.setItem(baseKey(), s); } catch (e) {}
+  }
+  async function fetchRemote(uid) {
+    const { data, error } = await sb.from('user_data').select('data, updated_at').eq('user_id', uid).maybeSingle();
+    if (error) throw error;
+    return data; // null = nothing saved in the cloud yet
+  }
+  // Replace the app's state with a merged copy, keeping device-only things.
+  function applyState(obj) {
+    const key = R.state && R.state.settings && R.state.settings.ai ? R.state.settings.ai : null;
+    const localPhotos = {};
+    ((R.state && R.state.photos) || []).forEach((p) => { if (p.data) localPhotos[p.id] = p.data; });
+    R.loadFromObject(obj);
+    if (key) R.state.settings.ai = key;
+    (R.state.photos || []).forEach((p) => { if (!p.data && localPhotos[p.id]) p.data = localPhotos[p.id]; });
+    R.saveLocal && R.saveLocal();
+  }
+
   // Load (or create) this person's data after sign-in.
   async function onSignedIn(user) {
     cloud.user = user;
     R.KEY = 'recomp.c.' + user.id;
+    cloud.loadFailed = false;
+    readBase();
     let local = null;
     try { local = JSON.parse(localStorage.getItem(R.KEY) || 'null'); } catch (e) {}
-    let remote = null;
+    let remote;
     try {
-      const { data, error } = await sb.from('user_data').select('data, updated_at').eq('user_id', user.id).maybeSingle();
-      if (error) throw error;
-      remote = data;
+      remote = await fetchRemote(user.id);
+      cloud.remoteUnknown = false;
       cloud.status = 'saved';
     } catch (e) {
+      remote = undefined;
+      cloud.remoteUnknown = true; // never upload until we've seen the cloud copy
       cloud.status = 'offline';
     }
-    const remoteAt = remote && remote.data ? +remote.data.savedAt || Date.parse(remote.updated_at) || 0 : -1;
-    const localAt = local ? +local.savedAt || 0 : -1;
-    const useRemote = remote && remote.data && remoteAt >= localAt;
-    R.loadFromObject(useRemote ? remote.data : local);
-    // Keep device-only things (AI key, photo previews) from the local copy.
-    if (local && useRemote) {
-      if (local.settings && local.settings.ai && local.settings.ai.key) R.state.settings.ai.key = local.settings.ai.key;
+    if (cloud.user !== user) return;
+
+    if (remote === undefined) {
+      // Couldn't reach the cloud. Use this device's copy if it has one; otherwise ask to retry
+      // (starting fresh here could later overwrite the real data).
+      if (!local) { R.state = null; cloud.loadFailed = true; return; }
+      R.loadFromObject(local);
+    } else if (!remote || !remote.data) {
+      R.loadFromObject(local);           // brand-new account (or first upload from this device)
+      writeBase(null, null);
+      if (local) queueSave(10);
+    } else {
+      const localAt = local ? +local.savedAt || 0 : -1;
+      const baseAt = cloud.baseline ? +cloud.baseline.savedAt || 0 : -1;
+      const localUnsynced = local && localAt > baseAt;
+      if (localUnsynced && cloud.baseline) {
+        R.loadFromObject(local);
+        applyState(merge3(cloud.baseline, forCloud(R.state), remote.data));
+        writeBase(remote.data, remote.updated_at);
+        queueSave(10);
+      } else if (localUnsynced && localAt > (+remote.data.savedAt || 0)) {
+        R.loadFromObject(local);           // older app version without a baseline: newer copy wins
+        writeBase(remote.data, remote.updated_at);
+        queueSave(10);
+      } else {
+        R.loadFromObject(local);           // only to keep the device's AI key and photo previews
+        applyState(remote.data);
+        writeBase(remote.data, remote.updated_at);
+      }
     }
     await ensureProfile(user);
     await migrateLocalPhotos();
-    if (!remote || !useRemote) queueSave(10);
+    afterLoad();
+  }
+
+  // ---------- Extras after sign-in: owner check, announcements, owner foods, last seen ----------
+  cloud.isAdmin = false;
+  cloud.announcements = [];
+  function afterLoad() {
+    sb.rpc('am_i_admin').then(({ data }) => { cloud.isAdmin = data === true; if (cloud.isAdmin && !R.ui.sheet) R.render(); }, () => {});
+    cloud.loadExtras();
+    cloud.touchSeen(true);
+  }
+  cloud.loadExtras = async () => {
+    try {
+      const [f, a] = await Promise.all([
+        sb.from('app_foods').select('id,name,cat,portion,kcal,protein,carbs,fat,fiber,sugar').limit(3000),
+        sb.from('announcements').select('id,title,body,created_at').eq('active', true).order('created_at', { ascending: false }).limit(3),
+      ]);
+      if (!f.error && R.setAppFoods) R.setAppFoods(f.data);
+      if (!a.error) cloud.announcements = a.data || [];
+      if (R.state && !R.ui.sheet && (cloud.announcements.length || (f.data || []).length)) R.render();
+    } catch (e) { /* offline */ }
+  };
+  // Remember when this person last opened the app (used for the 72-hour "we miss you" follow-up).
+  cloud.touchSeen = async (welcome, force) => {
+    if (!cloud.user || !cloud.profile) return;
+    const key = 'recomp.seen.' + cloud.user.id;
+    const last = cloud.profile.last_seen ? Date.parse(cloud.profile.last_seen) : 0;
+    if (welcome && last && Date.now() - last > 72 * 3600 * 1000) {
+      setTimeout(() => R.toast && R.toast('👋 Welcome back! Log one thing today to start a new streak.', 6000), 800);
+    }
+    let lastPing = 0;
+    try { lastPing = +localStorage.getItem(key) || 0; } catch (e) {}
+    if (Date.now() - lastPing < 30 * 60 * 1000 && !welcome && !force) return;
+    try {
+      const fields = { last_seen: new Date().toISOString(), lang: (R.lang && R.lang()) || 'en', tz_offset: -new Date().getTimezoneOffset() };
+      await sb.from('profiles').update(fields).eq('id', cloud.user.id);
+      const data = await myProfile();
+      if (data) cloud.profile = data;
+      localStorage.setItem(key, String(Date.now()));
+    } catch (e) { /* offline */ }
+  };
+
+  // ---------- Phone notifications (web push) ----------
+  const b64ToBytes = (b64) => {
+    const s = (b64 + '='.repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/');
+    return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  };
+  cloud.pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !!C.vapidPublicKey;
+  cloud.pushEnabled = async () => {
+    if (!cloud.pushSupported() || Notification.permission !== 'granted') return false;
+    const reg = await navigator.serviceWorker.getRegistration();
+    return !!(reg && (await reg.pushManager.getSubscription()));
+  };
+  cloud.enablePush = async () => {
+    if (!cloud.pushSupported()) throw new Error(/iPhone|iPad/.test(navigator.userAgent) ? 'On iPhone, first tap Share → Add to Home Screen, then open the app from your home screen to allow notifications.' : 'This browser does not support notifications.');
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') throw new Error('Notifications are blocked. Allow them in your browser settings.');
+    const reg = await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(C.vapidPublicKey) }));
+    const j = sub.toJSON();
+    const { error } = await sb.from('push_subs').upsert({ endpoint: j.endpoint, user_id: cloud.user.id, p256dh: j.keys.p256dh, auth: j.keys.auth });
+    if (error) throw fail(error);
+  };
+  cloud.disablePush = async () => {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg && (await reg.pushManager.getSubscription());
+    if (sub) { await sb.from('push_subs').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
+  };
+  cloud.setWaterPush = async (on) => {
+    const { error } = await sb.from('profiles').update({ water_push: !!on, tz_offset: -new Date().getTimezoneOffset() }).eq('id', cloud.user.id);
+    if (error) throw fail(error);
+    const data = await myProfile();
+    if (data) cloud.profile = data;
+  };
+
+  // ---------- Owner (admin) tools. The server double-checks every call. ----------
+  const rpc = async (fn, args) => { const { data, error } = await sb.rpc(fn, args || {}); if (error) throw fail(error); return data; };
+  cloud.admin = {
+    stats: () => rpc('admin_stats'),
+    players: (week) => rpc('admin_players', { p_week: week }),
+    setHidden: (id, hidden) => rpc('admin_set_hidden', { p_user: id, p_hidden: hidden }),
+    foods: async () => { const { data, error } = await sb.from('app_foods').select('*').order('created_at', { ascending: false }).limit(500); if (error) throw fail(error); return data || []; },
+    addFood: async (f) => { const { error } = await sb.from('app_foods').upsert(f); if (error) throw fail(error); },
+    deleteFood: async (id) => { const { error } = await sb.from('app_foods').delete().eq('id', id); if (error) throw fail(error); },
+    announcements: async () => { const { data, error } = await sb.from('announcements').select('*').order('created_at', { ascending: false }).limit(50); if (error) throw fail(error); return data || []; },
+    addAnnouncement: async (title, body) => { const { error } = await sb.from('announcements').insert({ title, body }); if (error) throw fail(error); },
+    setAnnouncement: async (id, active) => { const { error } = await sb.from('announcements').update({ active }).eq('id', id); if (error) throw fail(error); },
+    deleteAnnouncement: async (id) => { const { error } = await sb.from('announcements').delete().eq('id', id); if (error) throw fail(error); },
+  };
+  cloud.retryLoad = () => { const u = cloud.user; cloud.user = null; return u ? signedIn(u) : Promise.resolve(false); };
+
+  // Your own full profile (others can only see nickname-level fields).
+  async function myProfile() {
+    const { data, error } = await sb.rpc('my_profile');
+    if (error) throw error;
+    return data && data.id ? data : null;
   }
 
   async function ensureProfile(user) {
     const meta = user.user_metadata || {};
     const fallback = String(meta.display_name || meta.full_name || meta.name || (user.email || 'Athlete').split('@')[0]).slice(0, 30) || 'Athlete';
     try {
-      let { data } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+      let data = await myProfile();
       if (!data) {
-        const ins = await sb.from('profiles').insert({ id: user.id, display_name: fallback }).select().maybeSingle();
-        data = ins.data;
+        await sb.from('profiles').insert({ id: user.id, display_name: fallback });
+        data = await myProfile();
       }
       cloud.profile = data;
     } catch (e) { /* offline: try again later */ }
   }
 
   cloud.updateProfile = async (fields) => {
-    const { data, error } = await sb.from('profiles').update(Object.assign({}, fields, { updated_at: new Date().toISOString() })).eq('id', cloud.user.id).select().maybeSingle();
+    const row = Object.assign({ id: cloud.user.id }, cloud.profile ? {} : { display_name: 'Athlete' }, fields, { updated_at: new Date().toISOString() });
+    const { error } = await sb.from('profiles').upsert(row);
     if (error) throw fail(error);
+    const data = await myProfile();
+    if (!data) throw new Error('Could not save your profile. Please try again.');
     cloud.profile = data;
   };
 
   // ---------- Sync ----------
-  let timer = null;
+  let timer = null, inflight = null, again = false;
   function queueSave(ms) {
     if (!cloud.user || !R.state) return;
     clearTimeout(timer);
@@ -137,17 +363,54 @@
   }
   cloud.queueSave = queueSave;
 
-  async function flushNow() {
+  // One upload at a time; anything saved meanwhile goes up right after.
+  function flushNow() {
     clearTimeout(timer); timer = null;
-    if (!cloud.user || !R.state) return;
+    if (!cloud.user || !R.state) return Promise.resolve();
+    if (inflight) { again = true; return inflight; }
+    inflight = doFlush().finally(() => {
+      inflight = null;
+      if (again) { again = false; flushNow(); }
+    });
+    return inflight;
+  }
+  async function doFlush() {
     const uid = cloud.user.id;
-    const data = forCloud(R.state);
+    const same = () => cloud.user && cloud.user.id === uid && R.state;
     cloud.status = 'saving'; R.onSyncStatus && R.onSyncStatus();
     try {
-      const { error } = await sb.from('user_data').upsert({ user_id: uid, data, updated_at: new Date().toISOString() });
+      // Has the cloud copy changed since we last saw it (another device, or we never loaded it)?
+      const head = await sb.from('user_data').select('updated_at').eq('user_id', uid).maybeSingle();
+      if (head.error) throw head.error;
+      if (!same()) return;
+      const serverAt = head.data ? head.data.updated_at : null;
+      let mergedIn = false;
+      if (serverAt && (cloud.remoteUnknown || serverAt !== cloud.remoteAt)) {
+        const remote = await fetchRemote(uid);
+        if (!same()) return;
+        if (remote && remote.data) {
+          const local = forCloud(R.state);
+          const merged = cloud.baseline
+            ? merge3(cloud.baseline, local, remote.data)
+            : ((+local.savedAt || 0) >= (+remote.data.savedAt || 0) ? local : remote.data);
+          applyState(merged);
+          writeBase(remote.data, remote.updated_at);
+          mergedIn = true;
+        }
+      }
+      cloud.remoteUnknown = false;
+      R.state.savedAt = Date.now();
+      const data = forCloud(R.state);
+      const { data: row, error } = await sb.from('user_data')
+        .upsert({ user_id: uid, data, updated_at: new Date().toISOString() })
+        .select('updated_at').maybeSingle();
       if (error) throw error;
+      if (!same()) return;
+      writeBase(data, row ? row.updated_at : null);
+      R.saveLocal && R.saveLocal();
       cloud.status = 'saved';
       cloud.lastSync = Date.now();
+      if (mergedIn && !R.ui.sheet) R.render();
       pushWeekly().catch(() => {});
       dailyBackup(data).catch(() => {});
     } catch (e) {
@@ -156,8 +419,32 @@
     R.onSyncStatus && R.onSyncStatus();
   }
   cloud.flushNow = flushNow;
-  window.addEventListener('online', () => { if (cloud.status === 'offline' || cloud.status === 'error') queueSave(200); });
+
+  // Pick up changes made on another device when this app comes back to the screen.
+  async function pullIfChanged() {
+    if (!cloud.user || !R.state || inflight || timer) return; // unsent edits here: the next upload merges
+    const uid = cloud.user.id;
+    try {
+      const head = await sb.from('user_data').select('updated_at').eq('user_id', uid).maybeSingle();
+      if (head.error || !head.data || head.data.updated_at === cloud.remoteAt) return;
+      const remote = await fetchRemote(uid);
+      if (!remote || !remote.data || !cloud.user || cloud.user.id !== uid || inflight || timer) return;
+      const local = forCloud(R.state);
+      const merged = cloud.baseline ? merge3(cloud.baseline, local, remote.data) : remote.data;
+      applyState(merged);
+      writeBase(remote.data, remote.updated_at);
+      cloud.remoteUnknown = false;
+      if (js(merged) !== js(remote.data)) queueSave(10);
+      if (!R.ui.sheet) R.render();
+    } catch (e) { /* offline: try next time */ }
+  }
+  cloud.pullIfChanged = pullIfChanged;
+  window.addEventListener('online', () => { if (cloud.remoteUnknown || cloud.status === 'offline' || cloud.status === 'error') queueSave(200); });
   window.addEventListener('pagehide', () => { if (timer) flushNow(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { if (timer) flushNow(); } else { pullIfChanged(); cloud.touchSeen(false); }
+  });
+  window.addEventListener('focus', () => pullIfChanged());
 
   // ---------- Backups (one per day, last 30 kept) ----------
   async function dailyBackup(data) {
@@ -230,6 +517,7 @@
     if (error) throw fail(error);
   };
   async function pushWeekly() {
+    if (!cloud.profile && cloud.user) await ensureProfile(cloud.user);
     if (!cloud.profile) return;
     const w = R.weekSummary(R.weekStart(R.todayKey()));
     await sb.from('weekly_scores').upsert({
@@ -256,7 +544,7 @@
     // Never leave the app waiting forever.
     const timeout = new Promise((resolve) => setTimeout(() => resolve({ data: null, error: { message: 'timeout' } }), 60000));
     const { data, error } = await Promise.race([sb.functions.invoke('api', { body }), timeout]);
-    if (error && error.message === 'timeout') throw new Error('The coach is taking too long. Please try again in a moment.');
+    if (error && error.message === 'timeout') throw new Error('This is taking too long. Please try again in a moment.');
     if (error) {
       let msg = error.message || 'Server error';
       let fromServer = false;
@@ -268,10 +556,11 @@
     if (data && data.error) throw new Error(data.error);
     return data;
   }
-  cloud.coach = (payload) => callApi(Object.assign({ action: 'coach' }, payload));
+  cloud.coach = (payload) => callApi(Object.assign({ action: 'coach', lang: R.lang ? R.lang() : 'en' }, payload));
+  cloud.scan = (payload) => callApi(Object.assign({ action: 'scan' }, payload));
   cloud.deleteAccount = async () => {
-    await callApi({ action: 'delete_account' });
-    try { localStorage.removeItem(R.KEY); } catch (e) {}
+    await callApi({ action: 'delete_account', confirm: 'DELETE' });
+    try { localStorage.removeItem(R.KEY); localStorage.removeItem(baseKey()); } catch (e) {}
     try { await sb.auth.signOut(); } catch (e) {}
     cloud.user = null; cloud.profile = null; R.state = null; R.KEY = null;
   };
@@ -286,7 +575,19 @@
   }
   cloud.signedIn = signedIn;
 
+  // If a Google/Apple sign-in failed, Supabase sends us back with an error in the URL.
+  // Show it instead of silently landing on the sign-in page again.
+  function readAuthError() {
+    const p = new URLSearchParams((location.hash || '').replace(/^#/, '') + '&' + (location.search || '').replace(/^\?/, ''));
+    const desc = p.get('error_description') || p.get('error');
+    if (!desc) return;
+    cloud.authError = 'Sign-in failed: ' + desc.replace(/\+/g, ' ');
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
+    setTimeout(() => R.toast && R.toast(cloud.authError, 8000), 300);
+  }
+
   cloud.init = async () => {
+    readAuthError();
     sb.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') { cloud.recovery = true; setTimeout(() => R.render && R.render(), 0); }
       if (event === 'SIGNED_IN' && session) {

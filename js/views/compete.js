@@ -70,7 +70,7 @@
     const lastWeek = R.addDays(thisWeek, -7);
     const w = R.weekSummary(thisWeek);
     const lw = R.weekSummary(lastWeek);
-    const labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    const labels = [0, 1, 2, 3, 4, 5, 6].map((i) => new Date(2024, 0, 1 + i).toLocaleDateString(R.locale ? R.locale() : 'en-US', { weekday: 'narrow' }));
     const todayIdx = R.weekdayIndex(R.todayKey());
     const max = 100;
     const bars = w.daily.map((v, i) => {
@@ -86,52 +86,83 @@
     const diff = w.points - lw.points;
     const cloudOn = !!(R.cloud && R.cloud.user);
     const prof = cloudOn ? R.cloud.profile : null;
+    const joined = !!(prof && prof.show_on_leaderboard);
+    const daysLeft = 6 - todayIdx;
+    const st = R.streaks();
 
-    return `<div class="card">
-        <div class="row between wrap" style="gap:10px">
-          <div><div class="tiny muted" style="text-transform:uppercase;letter-spacing:.06em;font-weight:700">This week</div>
-            <div class="wk-points num">${w.points}<span class="small muted"> pts</span></div>
-            <div class="small ${diff >= 0 ? 'down' : 'up'}" style="font-weight:600">${diff >= 0 ? '▲' : '▼'} ${Math.abs(diff)} vs last week (${lw.points})</div></div>
-          <div class="stack" style="gap:4px;text-align:right">
-            <span class="small">📸 ${w.checkinDays}/7 check-ins</span>
-            <span class="small">🍽️ ${w.daysLogged}/7 days logged</span>
-            <span class="small">🏋️ ${w.workouts} workouts</span>
+    return `<div class="card comp-hero">
+        <div class="comp-top">
+          <div>
+            <div class="eyebrow">Week of ${R.prettyDate(thisWeek)}</div>
+            <div class="wk-points num">${w.points}<span> pts</span></div>
+            <div class="small ${diff >= 0 ? 'up-good' : 'down-bad'}">${diff >= 0 ? '▲' : '▼'} ${Math.abs(diff)} vs last week</div>
           </div>
+          <div class="comp-rank" id="myRankBox"><div class="eyebrow">Your rank</div><div class="rank-num num">–</div></div>
+        </div>
+        <div class="comp-stats">
+          <div><b class="num">🔥 ${st.active}</b><span>day streak</span></div>
+          <div><b class="num">${w.daysLogged}/7</b><span>days logged</span></div>
+          <div><b class="num">${w.checkinDays}/7</b><span>check-ins</span></div>
+          <div><b class="num">${w.workouts}</b><span>workouts</span></div>
         </div>
         <div class="wk-chart" role="img" aria-label="Daily points this week compared with last week">${bars}</div>
-        <div class="legend"><span><i style="background:var(--accent)"></i>This week</span><span><i style="background:var(--border)"></i>Last week</span></div>
-        <p class="tiny muted" style="margin:8px 0 0">Points = your daily score (0–100, from calories, protein, water, steps and sleep) + 15 for each daily check-in photo. A new week starts every Monday.</p>
+        <div class="row between wrap" style="gap:8px;margin-top:6px">
+          <div class="legend"><span><i style="background:var(--yellow)"></i>This week</span><span><i style="background:var(--border)"></i>Last week</span></div>
+          <span class="tiny muted">${daysLeft === 0 ? 'Final day. Ends at midnight' : `Ends Sunday · ${daysLeft} day${daysLeft === 1 ? '' : 's'} left`}</span>
+        </div>
       </div>
 
+      ${cloudOn && !joined ? `<div class="card join-card">
+        <div class="join-icon" aria-hidden="true">🏆</div>
+        <h3>Join this week's competition</h3>
+        <p class="small muted">Climb the weekly top 10 by logging meals, hitting protein, drinking water, walking and checking in. Others see only your nickname and points.</p>
+        <div class="row" style="gap:8px;margin-top:10px"><input type="text" id="lbName" maxlength="30" value="${R.esc(prof ? prof.display_name : '')}" aria-label="Nickname" placeholder="Your nickname" /><button class="btn primary" data-act="lbJoin">Join</button></div>
+      </div>` : ''}
+
       <div class="card">
-        <div class="card-head"><h3>🏆 Top 10 this week</h3>${cloudOn ? '<button class="btn sm ghost" data-act="lbRefresh">↻ Refresh</button>' : ''}</div>
-        ${cloudOn ? `
-          <div class="toggle" style="padding-top:0"><div><b>Show me on the leaderboard</b><div class="small muted">Others see only your nickname and weekly points. Off by default.</div></div>
-            <label class="switch"><input type="checkbox" data-change="lbOptIn" ${prof && prof.show_on_leaderboard ? 'checked' : ''}/><span></span></label></div>
-          <div class="row" style="margin:4px 0 12px"><input type="text" id="lbName" maxlength="30" value="${R.esc(prof ? prof.display_name : '')}" aria-label="Leaderboard nickname" placeholder="Nickname" data-enter="lbSaveName"/><button class="btn" data-act="lbSaveName">Save name</button></div>
-          <div id="lbBox"><div class="small muted">Loading leaderboard…</div></div>`
-        : `<div class="empty">The leaderboard turns on when online accounts are set up, so people can compete with each other. Your own weekly score above works already.</div>`}
-      </div>`;
+        <div class="card-head"><h3>Top 10 this week</h3>${cloudOn ? '<button class="btn sm ghost" data-act="lbRefresh" aria-label="Refresh leaderboard">↻</button>' : ''}</div>
+        ${cloudOn ? '<div id="lbBox"><div class="lb-skel"></div><div class="lb-skel"></div><div class="lb-skel"></div></div>'
+        : `<div class="empty">The leaderboard works with online accounts. Your own weekly score above works already.</div>`}
+        ${cloudOn ? `<div class="row wrap" style="gap:8px;margin-top:14px">
+          <button class="btn block" data-act="lbInvite">➕ Invite friends to compete</button>
+          ${joined ? `<details class="lb-settings"><summary class="small muted">Nickname & privacy</summary>
+            <div class="row" style="gap:8px;margin-top:8px"><input type="text" id="lbName" maxlength="30" value="${R.esc(prof.display_name || '')}" aria-label="Nickname" data-enter="lbSaveName"/><button class="btn" data-act="lbSaveName">Save</button></div>
+            <button class="btn sm ghost" style="margin-top:8px" data-act="lbLeave">Hide me from the leaderboard</button></details>` : ''}
+        </div>` : ''}
+      </div>
+      <p class="tiny muted" style="margin:4px 4px 0">How points work: your daily score (0–100, from calories, protein, water, steps and sleep) plus 15 for each daily check-in photo. A new week starts every Monday.</p>`;
   };
 
+  const initials = (n) => String(n || 'A').trim().split(/\s+/).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
   function lbHtml(rows, myPoints, myRank) {
-    if (!rows.length) return '<div class="empty">No one on the board yet this week. Switch yourself on and be the first!</div>';
     const me = R.cloud.user.id;
-    const top = Math.max(1, rows[0].points);
-    const list = rows.map((r, i) => {
+    const nameOf = (r) => (r.profiles && r.profiles.display_name) || 'Athlete';
+    if (!rows.length) return `<div class="empty">No one has joined yet this week. Join and invite a friend to get it started.</div>`;
+    const top3 = rows.slice(0, 3);
+    const order = [1, 0, 2].filter((i) => top3[i]);
+    const podium = `<div class="podium">${order.map((i) => {
+      const r = top3[i];
       const mine = r.user_id === me;
-      const name = r.profiles && r.profiles.display_name ? r.profiles.display_name : 'Athlete';
-      const goal = r.profiles && r.profiles.goal && R.GOALS[r.profiles.goal] ? R.GOALS[r.profiles.goal].label : '';
-      const hidden = mine && !(r.profiles && r.profiles.show_on_leaderboard);
+      return `<div class="pod pod-${i + 1} ${mine ? 'me' : ''}">
+        <div class="avatar">${R.esc(initials(nameOf(r)))}<span class="medal">${['🥇', '🥈', '🥉'][i]}</span></div>
+        <div class="pod-name">${R.esc(nameOf(r))}${mine ? ' (you)' : ''}</div>
+        <div class="pod-pts num">${r.points}</div>
+        <div class="pod-bar"><span>${i + 1}</span></div>
+      </div>`;
+    }).join('')}</div>`;
+    const top = Math.max(1, rows[0].points);
+    const rest = rows.slice(3).map((r, k) => {
+      const mine = r.user_id === me;
       return `<div class="lb-row ${mine ? 'me' : ''}">
-        <span class="lb-rank">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</span>
-        <div class="lb-main"><div class="row between"><b>${R.esc(name)}${mine ? ' (you)' : ''}</b><span class="num" style="font-weight:700">${r.points}</span></div>
-          <div class="lb-bar"><i style="width:${(r.points / top) * 100}%"></i></div>
-          <div class="tiny muted">${goal ? goal + ' · ' : ''}📸 ${r.checkin_days}/7 · 🍽️ ${r.days_logged}/7${hidden ? ' · only you can see yourself (switch on above to appear)' : ''}</div></div>
+        <span class="lb-rank num">${k + 4}</span>
+        <div class="avatar sm">${R.esc(initials(nameOf(r)))}</div>
+        <div class="lb-main"><div class="row between"><b>${R.esc(nameOf(r))}${mine ? ' (you)' : ''}</b><span class="num lb-pts">${r.points}</span></div>
+          <div class="lb-bar"><i style="width:${(r.points / top) * 100}%"></i></div></div>
       </div>`;
     }).join('');
     const inTop = rows.some((r) => r.user_id === me);
-    return list + (inTop || !myRank ? '' : `<div class="lb-row me" style="margin-top:8px"><span class="lb-rank">${myRank}</span><div class="lb-main"><div class="row between"><b>You</b><span class="num" style="font-weight:700">${myPoints}</span></div><div class="tiny muted">Keep going to break into the top 10!</div></div></div>`);
+    const mineRow = inTop || !myRank ? '' : `<div class="lb-row me" style="margin-top:10px"><span class="lb-rank num">${myRank}</span><div class="avatar sm">${R.esc(initials(R.cloud.profile && R.cloud.profile.display_name))}</div><div class="lb-main"><div class="row between"><b>You</b><span class="num lb-pts">${myPoints}</span></div><div class="tiny muted">${rows.length >= 10 ? `${Math.max(1, rows[rows.length - 1].points - myPoints + 1)} pts to reach the top 10` : 'Keep going!'}</div></div></div>`;
+    return podium + (rest ? `<div class="lb-list">${rest}</div>` : '') + mineRow;
   }
 
   async function loadLeaderboard() {
@@ -145,6 +176,9 @@
       const rank = await R.cloud.rankOf(ws, mine);
       const b = document.getElementById('lbBox');
       if (b) b.innerHTML = lbHtml(rows, mine, rank);
+      const rb = document.querySelector('#myRankBox .rank-num');
+      if (rb) rb.textContent = rank ? '#' + rank : '–';
+      R.i18nApply && R.i18nApply(b);
     } catch (e) {
       const b = document.getElementById('lbBox');
       if (b) b.innerHTML = `<div class="small" style="color:var(--danger)">${R.esc(e.message)}</div>`;
@@ -157,9 +191,32 @@
     catch (e) { el.checked = !el.checked; R.toast(e.message); }
     loadLeaderboard();
   };
+  // Basic nickname filter (the owner can also hide anyone from the Admin page).
+  const BAD = /(fuck|shit|bitch|cunt|nigg|fag|rape|nazi|porn|dick|pussy|whore|slut|wasmo|dhillo|qumayo|كس|شرموط|زب|قحب)/i;
+  R.cleanName = (v) => { const s = String(v || '').trim(); return s.length >= 2 && s.length <= 30 && !BAD.test(s.replace(/[\s._-]/g, '')) && !/https?:|www\.|@/i.test(s); };
+  A.lbJoin = async () => {
+    const v = (document.getElementById('lbName').value || '').trim();
+    if (!v) { R.toast('Choose a nickname first'); return; }
+    if (R.cleanName && !R.cleanName(v)) { R.toast('Please choose a different nickname'); return; }
+    try { await R.cloud.updateProfile({ display_name: v.slice(0, 30), show_on_leaderboard: true, goal: R.state.profile.goal }); R.toast("🏆 You're in! Good luck this week."); R.render(); }
+    catch (e) { R.toast(e.message); }
+  };
+  A.lbLeave = async () => {
+    try { await R.cloud.updateProfile({ show_on_leaderboard: false }); R.toast('You are hidden from the leaderboard'); R.render(); }
+    catch (e) { R.toast(e.message); }
+  };
+  A.lbInvite = async () => {
+    const url = location.origin + location.pathname;
+    const text = 'Join me on Recomp: track food, workouts and steps, and compete in the weekly top 10.';
+    try {
+      if (navigator.share) { await navigator.share({ title: 'Recomp', text, url }); return; }
+      await navigator.clipboard.writeText(text + ' ' + url); R.toast('Invite link copied');
+    } catch (e) { /* closed the share sheet */ }
+  };
   A.lbSaveName = async () => {
     const v = document.getElementById('lbName').value.trim();
     if (!v) { R.toast('Enter a nickname'); return; }
+    if (!R.cleanName(v)) { R.toast('Please choose a different nickname'); return; }
     try { await R.cloud.updateProfile({ display_name: v.slice(0, 30) }); R.toast('Nickname saved'); loadLeaderboard(); }
     catch (e) { R.toast(e.message); }
   };

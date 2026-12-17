@@ -138,12 +138,16 @@
       }).join('');
     }
     const list = foodList(s);
+    const q = s.q.trim();
+    const onlineBtn = q.length >= 2 && s.tab !== 'mine'
+      ? `<button class="btn block online-btn" data-act="foodOnline">🌍 Search packaged & brand foods for “${R.esc(q)}”</button>` : '';
+    const online = s.online && s.online.q === q ? onlineHtml(s) : '';
     if (!list.length) {
-      return s.tab === 'fav' && !s.q
+      return (s.tab === 'fav' && !s.q
         ? `<div class="empty">No favorites yet. Tap ★ on any food to pin it here.</div>`
         : s.tab === 'mine' && !s.q
           ? `<div class="empty">You haven't created any foods yet.</div>`
-          : `<div class="empty">No match for “${R.esc(s.q)}”. Try Quick add, or create it under My foods.</div>`;
+          : `<div class="empty">No match for “${R.esc(s.q)}” in the built-in list.</div>`) + (online || onlineBtn);
     }
     return list.slice(0, 80).map((f) => {
       const fav = R.state.favorites.includes(f.id);
@@ -152,8 +156,53 @@
         <div class="grow"><div class="name">${R.esc(f.name)}</div><div class="sub">${R.esc(f.portion)} · ${R.fmt(f.base[1])}g protein</div></div>
         <div class="kcal num">${R.fmt(f.base[0])}</div>
       </div>`;
-    }).join('');
+    }).join('') + (online || onlineBtn);
   }
+
+  // ---------- Online search (Open Food Facts: millions of real packaged foods) ----------
+  R.ui.onlineFoods = R.ui.onlineFoods || {};
+  const PORK = /\b(pork|bacon|ham|lard|gelatin|gelatine|pepperoni|salami|prosciutto|chorizo|pancetta)\b/i;
+  function onlineHtml(s) {
+    const o = s.online;
+    if (o.loading) return '<div class="empty"><div class="spinner"></div> Searching packaged foods…</div>';
+    if (o.error) return `<div class="empty">${R.esc(o.error)}</div>`;
+    if (!o.items.length) return `<div class="empty">No packaged foods found. Try another word, scan the barcode, or use Quick add.</div>`;
+    return `<div class="label" style="margin:12px 0 4px">Packaged & brand foods</div>` + o.items.map((f) => `<div class="item tap ${s.pick === f.id ? 'picked-row' : ''}" data-act="pickFood" data-id="${R.esc(f.id)}">
+        <div class="grow"><div class="name">${R.esc(f.name)}</div><div class="sub">${R.esc(f.portion)} · ${R.fmt(f.base[1])}g protein</div></div>
+        <div class="kcal num">${R.fmt(f.base[0])}</div></div>`).join('');
+  }
+  A.foodOnline = async () => {
+    const s = R.ui.sheet;
+    const q = s.q.trim();
+    if (q.length < 2) return;
+    s.online = { q, loading: true, items: [] };
+    document.getElementById('results').innerHTML = resultsHtml(s);
+    try {
+      const url = 'https://world.openfoodfacts.org/cgi/search.pl?search_simple=1&action=process&json=1&page_size=30&search_terms=' + encodeURIComponent(q)
+        + '&fields=code,product_name,brands,nutriments,serving_size,serving_quantity';
+      const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 15000);
+      const res = await fetch(url, { signal: ctrl.signal }); clearTimeout(t);
+      if (!res.ok) throw new Error(res.status === 429 ? 'Too many searches. Wait a minute and try again.' : 'Search failed');
+      const data = await res.json();
+      const n = (v) => { const x = parseFloat(v); return isFinite(x) && x >= 0 ? x : 0; };
+      const items = (data.products || []).map((p) => {
+        const nm = p.nutriments || {};
+        const name = [p.product_name, p.brands ? '(' + String(p.brands).split(',')[0].trim() + ')' : ''].filter(Boolean).join(' ').slice(0, 70);
+        if (!p.product_name || !p.code) return null;
+        const per = nm['energy-kcal_serving'] != null && p.serving_size ? 'serving' : '100g';
+        const g = (k) => n(nm[k + '_' + per]);
+        const kcal = g('energy-kcal') || (per === '100g' && nm['energy_100g'] ? n(nm['energy_100g']) / 4.184 : 0);
+        if (!kcal && !g('proteins')) return null;
+        return { id: 'off-' + String(p.code).replace(/\D/g, ''), name, cat: 'Packaged', portion: per === 'serving' ? String(p.serving_size).slice(0, 40) : '100 g',
+          base: [Math.round(kcal), +g('proteins').toFixed(1), +g('carbohydrates').toFixed(1), +g('fat').toFixed(1), +g('fiber').toFixed(1), +g('sugars').toFixed(1)] };
+      }).filter(Boolean).filter((f) => !(R.state.settings.noPork && PORK.test(f.name))).slice(0, 25);
+      items.forEach((f) => { R.ui.onlineFoods[f.id] = f; });
+      s.online = { q, items };
+    } catch (e) {
+      s.online = { q, items: [], error: e.name === 'AbortError' ? 'Search took too long. Check your connection and try again.' : (e.message || 'Search failed') };
+    }
+    if (R.ui.sheet === s) { const box = document.getElementById('results'); if (box) box.innerHTML = resultsHtml(s); R.i18nApply && R.i18nApply(box); }
+  };
 
   function pickedHtml(s) {
     const f = R.findFood(s.pick);
@@ -446,6 +495,7 @@
     const loose = entries.filter((e) => e.kind === 'item').map((e) => e.item);
     const newMeals = presets.map((e) => JSON.parse(JSON.stringify(entryItems(e)))).filter((m) => m.length);
     if (loose.length) newMeals.push(JSON.parse(JSON.stringify(loose)));
+    if (!newMeals.length) { R.toast('Nothing to log for this day'); return; }
     const hasAny = day.meals.some((m) => m.length);
     day.meals = hasAny ? day.meals.concat(newMeals) : newMeals;
     R.save(); R.toast('Logged ' + newMeals.length + ' meal(s) to ' + R.prettyDate(R.ui.date));

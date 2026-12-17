@@ -125,7 +125,19 @@ If there is no food, return "items": [] and explain in "tip".`;
     };
   }
 
+  // Signed-in (online) accounts: the app's server analyzes the photo, so nobody needs their own key.
+  const viaServer = () => !!(R.cloud && R.cloud.user);
   async function gemini(dataUrl, note) {
+    const text = viaServer() ? await serverScan(dataUrl, note) : await directScan(dataUrl, note);
+    if (!text) throw new Error('No answer for this photo. Try a clearer, closer shot.');
+    return parseScan(text);
+  }
+  async function serverScan(dataUrl, note) {
+    const goal = R.state && R.state.profile ? R.GOALS[R.state.profile.goal].label.toLowerCase() : 'body recomposition';
+    const r = await R.cloud.scan({ image: dataUrl.split(',')[1], note: note || '', goal, lang: R.lang ? R.lang() : 'en', micros: R.MICROS.map((m) => m[0]) });
+    return r && r.text;
+  }
+  async function directScan(dataUrl, note) {
     const ai = R.state.settings.ai;
     const body = {
       contents: [{ parts: [
@@ -155,10 +167,13 @@ If there is no food, return "items": [] and explain in "tip".`;
       throw new Error('Gemini error ' + res.status + (msg ? ': ' + msg : ''));
     }
     const cand = data && data.candidates && data.candidates[0];
-    const text = cand && cand.content && cand.content.parts ? cand.content.parts.map((p) => p.text || '').join('') : '';
-    if (!text) throw new Error('No answer for this photo. Try a clearer, closer shot.');
+    return cand && cand.content && cand.content.parts ? cand.content.parts.filter((p) => !p.thought).map((p) => p.text || '').join('') : '';
+  }
+  function parseScan(text) {
     let out;
     try { out = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch (e) { throw new Error('Could not read the analysis. Please try again.'); }
+    if (Array.isArray(out)) out = { items: out };
+    if (!out || typeof out !== 'object') throw new Error('Could not read the analysis. Please try again.');
     const items = (Array.isArray(out.items) ? out.items : Array.isArray(out.foods) ? out.foods : []).map(normItem);
     const barcode = String(out.barcode || '').replace(/\D/g, '');
     return {
@@ -284,7 +299,7 @@ If there is no food, return "items": [] and explain in "tip".`;
   };
 
   async function runPhoto(s) {
-    if (!R.state.settings.ai.key) {
+    if (!viaServer() && !R.state.settings.ai.key) {
       s.mode = 'error';
       s.error = 'To analyze photos, add your free Google Gemini key in Settings (takes 2 minutes). Barcodes work without a key: type the number below.';
       s.needsKey = true;
@@ -452,7 +467,7 @@ If there is no food, return "items": [] and explain in "tip".`;
       ${s.target.kind === 'meal' ? `<div class="label" style="margin-top:16px">Add to</div>
       <div class="chips" style="margin-top:6px">${Array.from({ length: n }, (_, i) => `<button class="chip ${s.target.meal === i ? 'on' : ''}" data-act="scanMeal" data-v="${i}">Meal ${i + 1}</button>`).join('')}<button class="chip ${s.target.meal === n ? 'on' : ''}" data-act="scanMeal" data-v="${n}">+ New meal</button></div>` : ''}
       <button class="btn primary block" style="margin-top:12px" data-act="scanAdd" ${sel.length ? '' : 'disabled'}>Add ${sel.length} item${sel.length === 1 ? '' : 's'} to ${s.target.kind === 'meal' ? (s.target.meal >= n ? 'a new meal' : 'Meal ' + (s.target.meal + 1)) : R.DAYS[s.target.day] + ' plan'}</button>
-      ${s.img && R.state.settings.ai.key ? `<div class="field" style="margin-top:14px"><label for="scanNote">Something the photo can't show? Add it and re-analyze</label>
+      ${s.img && (viaServer() || R.state.settings.ai.key) ? `<div class="field" style="margin-top:14px"><label for="scanNote">Something the photo can't show? Add it and re-analyze</label>
         <div class="row"><input type="text" id="scanNote" value="${R.esc(s.note || '')}" placeholder="e.g. fried in olive oil, large portion" data-enter="scanRetry" /><button class="btn" data-act="scanRetry">Re-analyze</button></div></div>` : ''}
       <button class="btn ghost block" style="margin-top:10px" data-act="scanAgain">📷 Scan something else</button>
       <p class="tiny muted" style="margin-bottom:0">Photo estimates can be off by 20–30%. Label and barcode values are exact for one serving.</p>`;

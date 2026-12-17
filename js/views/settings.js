@@ -45,12 +45,15 @@
     const g = document.querySelector('#pGoal .chip.on');
     const w = parseFloat(document.getElementById('pW').value);
     const prev = R.ui.profDraft || R.state.profile || {};
+    // If the shown weight wasn't changed, keep the exact stored value (avoids lb↔kg rounding drift).
+    const shown = prev.weightLb != null ? parseFloat(R.U.w(prev.weightLb)) : NaN;
+    const same = !isNaN(w) && !isNaN(shown) && Math.abs(w - shown) < 1e-9;
     return {
       name: document.getElementById('pName').value.trim(),
       sex: document.getElementById('pSex').value,
       age: parseInt(document.getElementById('pAge').value, 10) || '',
       heightIn: R.parseHeight(document.getElementById('pH').value, R.metric()),
-      weightLb: isNaN(w) ? null : Math.round(R.U.wIn(w) * 10) / 10,
+      weightLb: isNaN(w) ? null : same ? prev.weightLb : Math.round(R.U.wIn(w) * 10) / 10,
       activity: document.getElementById('pAct').value,
       goal: g ? g.dataset.v : 'recomp',
       training: Object.assign({ days: 4, level: 'beginner', place: 'gym' }, prev.training || {}),
@@ -60,7 +63,7 @@
     const p = readRaw();
     if (!(p.age >= 13 && p.age <= 100)) return R.toast('Enter an age between 13 and 100'), null;
     if (!p.heightIn) return R.toast(R.metric() ? 'Enter your height in cm (e.g. 175)' : 'Enter your height like 5\'9"'), null;
-    if (!(p.weightLb >= 70 && p.weightLb <= 700)) return R.toast('Enter your weight in ' + R.U.wu()), null;
+    if (!(p.weightLb >= 50 && p.weightLb <= 700)) return R.toast('Enter your weight in ' + R.U.wu()), null;
     return p;
   }
 
@@ -168,7 +171,9 @@
       </div>
 
       <div class="card">
-        <div class="card-head"><h3>Appearance & units</h3></div>
+        <div class="card-head"><h3>Language, look & units</h3></div>
+        <div class="label">Language</div>
+        <div class="lang-grid" style="margin-top:6px">${Object.entries(R.LANGS).map(([k, v]) => `<button class="chip ${R.lang() === k ? 'on' : ''}" data-act="setLang" data-v="${k}" data-noi18n>${v.native}</button>`).join('')}</div>
         <div class="label">Theme</div>
         <div class="seg" style="margin-top:6px">
           ${[['system', 'Auto'], ['dark', 'Dark'], ['light', 'Light']].map(([k, l]) => `<button class="${S.settings.theme === k ? 'on' : ''}" data-act="setTheme" data-v="${k}">${l}</button>`).join('')}
@@ -176,14 +181,20 @@
         <p class="tiny muted">Auto follows your phone or computer's light/dark setting.</p>
         <div class="label">Units</div>
         <div class="seg" style="margin-top:6px">
-          <button class="${!R.metric() ? 'on' : ''}" data-act="setUnits" data-v="imperial">ft / in · lb · fl oz</button>
-          <button class="${R.metric() ? 'on' : ''}" data-act="setUnits" data-v="metric">cm · kg · ml</button>
+          <button class="${!R.metric() ? 'on' : ''}" data-act="setUnits" data-v="imperial">ft / in · lb</button>
+          <button class="${R.metric() ? 'on' : ''}" data-act="setUnits" data-v="metric">cm · kg</button>
         </div>
+        <p class="tiny muted" style="margin-bottom:0">Water is always shown in millilitres and litres.</p>
       </div>
 
       <div class="card">
-        <div class="card-head"><h3>Reminders</h3></div>
-        <div class="toggle"><div><b>Water reminders</b><div class="small muted">Every <input type="number" min="15" step="15" value="${rem.waterEvery}" style="width:76px;padding:4px 8px;display:inline-block" data-change="waterEvery" aria-label="Minutes between water reminders"/> min, 8am–10pm</div></div>
+        <div class="card-head"><h3>🔔 Notifications & reminders</h3></div>
+        ${cloudOn ? `<div class="toggle"><div><b>Phone notifications</b><div class="small muted">Water reminders and a check-in if you've been away for 3 days, even when the app is closed.</div></div>
+          <label class="switch"><input type="checkbox" id="pushToggle" data-change="togglePush"/><span></span></label></div>
+        <div class="toggle"><div><b>Water reminders on my phone</b><div class="small muted">Every 2 hours from 9am to 9pm, until you reach your water goal.</div></div>
+          <label class="switch"><input type="checkbox" id="waterPushToggle" data-change="toggleWaterPush" ${R.cloud.profile && R.cloud.profile.water_push ? 'checked' : ''}/><span></span></label></div>
+        <div class="divider"></div>` : ''}
+        <div class="toggle"><div><b>Water reminders in the app</b><div class="small muted">Every <input type="number" min="15" step="15" value="${rem.waterEvery}" style="width:76px;padding:4px 8px;display:inline-block" data-change="waterEvery" aria-label="Minutes between water reminders"/> min, 8am–10pm</div></div>
           <label class="switch"><input type="checkbox" data-change="toggleWaterRem" ${rem.water ? 'checked' : ''}/><span></span></label></div>
         <div class="toggle"><div><b>Meal reminders</b><div class="small muted">At the times below</div></div>
           <label class="switch"><input type="checkbox" data-change="toggleMealRem" ${rem.meals ? 'checked' : ''}/><span></span></label></div>
@@ -191,12 +202,12 @@
           ${rem.mealTimes.map((t, i) => `<div class="row" style="gap:4px"><input type="time" value="${t}" style="width:130px" data-change="mealTime" data-i="${i}" aria-label="Meal reminder time"/><button class="btn sm ghost" data-act="removeMealTime" data-i="${i}" aria-label="Remove">×</button></div>`).join('')}
           <button class="btn sm" data-act="addMealTime">+ Time</button>
         </div>
-        <p class="tiny muted" style="margin-bottom:0">Reminders show while the app is open in a browser tab. Allow notifications to get them when the tab is in the background.</p>
+        <p class="tiny muted" style="margin-bottom:0">In-app reminders show while the app is open.${cloudOn ? ' Turn on phone notifications to get them when it is closed.' : ''}</p>
       </div>
 
       <div class="card">
-        <div class="card-head"><h3>📷 Food scanner (AI)</h3><span class="badge">${S.settings.ai.key ? 'Ready' : 'Needs key'}</span></div>
-        <p class="small muted" style="margin-top:-6px">Photos of meals, nutrition labels and supplements are read by Google Gemini. Barcodes work without a key.</p>
+        <div class="card-head"><h3>📷 Food scanner (AI)</h3><span class="badge">${cloudOn || S.settings.ai.key ? 'Ready' : 'Needs key'}</span></div>
+        ${cloudOn ? '<p class="small muted" style="margin:-6px 0 0">Included with your account: up to 40 photo scans a day, plus unlimited barcode scans. Photos are analyzed and then discarded; they are not saved.</p>' : `<p class="small muted" style="margin-top:-6px">Photos of meals, nutrition labels and supplements are read by Google Gemini. Barcodes work without a key.</p>
         <ol class="small muted" style="margin:0 0 12px;padding-left:18px">
           <li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="accent">aistudio.google.com/apikey</a> and sign in with Google.</li>
           <li>Click <b>Create API key</b> and copy it.</li>
@@ -206,7 +217,7 @@
           <div class="row"><input type="password" id="aiKey" value="${R.esc(S.settings.ai.key)}" placeholder="Paste your key here" autocomplete="off" spellcheck="false" data-enter="saveAiKey"/><button class="btn primary" data-act="saveAiKey">Save</button></div>
         </div>
         <div class="field" style="margin-top:10px"><label for="aiModel">Model</label><input type="text" id="aiModel" value="${R.esc(S.settings.ai.model)}" data-change="saveAiModel" spellcheck="false"/></div>
-        <p class="tiny muted" style="margin-bottom:0">Your key is saved in your account on this device and is left out of backup files. Scanned photos are sent to Google and are not saved in the app.</p>
+        <p class="tiny muted" style="margin-bottom:0">Your key is saved in your account on this device and is left out of backup files. Scanned photos are sent to Google and are not saved in the app.</p>`}
       </div>
 
       <div class="card">
@@ -251,6 +262,29 @@
     </div>`;
   };
 
+  A.setLang = (el) => R.setLang(el.dataset.v);
+  A.openLang = () => R.openSheet({ type: 'lang' });
+  R.sheets.lang = () => `${R.sheetHead('Language')}
+    <div class="list">${Object.entries(R.LANGS).map(([k, v]) => `<button class="item tap lang-row ${R.lang() === k ? 'picked-row' : ''}" data-act="setLang" data-v="${k}" data-noi18n><span class="grow name">${v.native}</span>${R.lang() === k ? '<span class="accent">✓</span>' : ''}</button>`).join('')}</div>`;
+  R.afterRenderSettings = async () => {
+    const t = document.getElementById('pushToggle');
+    if (t && R.cloud && R.cloud.pushEnabled) t.checked = await R.cloud.pushEnabled().catch(() => false);
+  };
+  A.togglePush = async (el) => {
+    try {
+      if (el.checked) { await R.cloud.enablePush(); R.toast('Phone notifications on'); }
+      else { await R.cloud.disablePush(); R.toast('Phone notifications off'); }
+    } catch (e) { el.checked = !el.checked; R.toast(e.message, 6000); }
+  };
+  A.toggleWaterPush = async (el) => {
+    try {
+      if (el.checked && !(await R.cloud.pushEnabled())) await R.cloud.enablePush();
+      await R.cloud.setWaterPush(el.checked);
+      R.toast(el.checked ? '💧 Water reminders on' : 'Water reminders off');
+      R.render();
+    } catch (e) { el.checked = !el.checked; R.toast(e.message, 6000); }
+  };
+
   A.saveProfile = () => {
     const p = readProfile();
     if (!p) return;
@@ -276,7 +310,7 @@
     for (const k of keys) {
       const v = parseFloat(document.getElementById('t-' + k).value);
       if (!(v > 0)) { R.toast('Every target needs a number above 0'); return; }
-      next[k] = k === 'water' ? Math.round(R.U.volIn(v)) : v;
+      next[k] = k === 'water' ? Math.round(R.U.volIn(v) * 10) / 10 : v;
     }
     R.state.targets = next;
     R.state.customTargets = true;
@@ -288,10 +322,13 @@
     R.save(); R.render(); R.toast('Using suggested targets');
   };
   A.toggleAddBack = (el) => { R.state.settings.addBackExercise = el.checked; R.save(); };
-  A.setTheme = (el) => { R.state.settings.theme = el.dataset.v; R.save(); R.applyTheme(); R.render(); };
+  // Keep what the person has typed in the profile form when the page re-draws.
+  R.keepProfileDraft = () => { if (document.getElementById('profForm')) R.ui.profDraft = readRaw(); };
+  A.setTheme = (el) => { R.keepProfileDraft(); R.state.settings.theme = el.dataset.v; R.save(); R.applyTheme(); R.render(); };
   A.cycleTheme = () => {
     const order = ['system', 'dark', 'light'];
     const t = order[(order.indexOf(R.state.settings.theme) + 1) % 3];
+    R.keepProfileDraft();
     R.state.settings.theme = t; R.save(); R.applyTheme(); R.render();
     R.toast('Theme: ' + (t === 'system' ? 'Auto' : t[0].toUpperCase() + t.slice(1)));
   };

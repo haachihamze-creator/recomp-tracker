@@ -34,6 +34,23 @@
     'med ball slam': ['One-Arm_Medicine_Ball_Slam', true], 'med ball or dumbbell slam': ['One-Arm_Medicine_Ball_Slam', true],
     'mountain climbers': ['Mountain_Climbers'], 'lateral bounds': ['Lateral_Bound'], 'jump rope': ['Rope_Jumping'],
     'leg extension': ['Leg_Extensions'],
+    // Closest pictured movements for the rest (steps below are ours).
+    'pike push-up': ['Handstand_Push-Ups', true], 'wall handstand hold': ['Handstand_Push-Ups', true],
+    'towel row (door anchor)': ['Inverted_Row_with_Straps', true], 'sliding leg curl (towel)': ['Platform_Hamstring_Slides', true],
+    'single-leg calf raise': ['Standing_Calf_Raises', true], 'prone y-t-w raise': ['Lying_Rear_Delt_Raise', true],
+    'bear crawl': ['Spider_Crawl', true], 'skater jumps': ['Lateral_Bound', true], 'agility ladder drills': ['Fast_Skipping', true],
+    '5-10-5 cone shuttle': ['Single-Cone_Sprint_Drill', true], 'sprint intervals (60 m)': ['Wind_Sprints'],
+    'copenhagen plank': ['Side_Bridge', true], "world's greatest stretch": ['Worlds_Greatest_Stretch'],
+  };
+  // Moves with no photos anywhere: a drawn, looping animation.
+  const SVG_ANIM = {
+    burpees: `<svg viewBox="0 0 200 140" class="stick" role="img" aria-label="Burpee animation">
+      <line x1="10" y1="128" x2="190" y2="128" stroke="currentColor" stroke-opacity=".25" stroke-width="2"/>
+      <g class="f f1"><circle cx="100" cy="30" r="9"/><path d="M100 39 V82 M100 50 L84 66 M100 50 L116 66 M100 82 L90 126 M100 82 L110 126"/></g>
+      <g class="f f2"><circle cx="96" cy="62" r="9"/><path d="M98 71 L108 92 M100 76 L88 120 M100 76 L112 120 M108 92 L92 112 M108 92 L122 126 M92 112 L86 126"/></g>
+      <g class="f f3"><circle cx="58" cy="84" r="9"/><path d="M66 90 L150 112 M70 92 L70 126 M70 92 L80 126 M150 112 L170 126 M150 112 L160 126"/></g>
+      <g class="f f4"><circle cx="100" cy="14" r="9"/><path d="M100 23 V64 M100 32 L86 6 M100 32 L114 6 M100 64 L92 102 M100 64 L108 102"/></g>
+    </svg>`,
   };
 
   // Our own coaching cues for moves without pictures.
@@ -62,10 +79,14 @@
     const n = norm(name);
     const m = MAP[n];
     const cueKey = Object.keys(CUES).find((k) => norm(k) === n);
-    return { id: m ? m[0] : null, similar: !!(m && m[1]), cues: cueKey ? CUES[cueKey] : null, any: !!(m || cueKey) };
+    const svg = SVG_ANIM[n] || null;
+    return { id: m ? m[0] : null, similar: !!(m && m[1]), cues: cueKey ? CUES[cueKey] : null, svg, any: !!(m || cueKey || svg) };
   };
   R.hasDemo = (name) => R.demoInfo(name).any;
   R.demoBtn = (name) => `<button class="btn sm ghost demo-btn" data-act="openDemo" data-name="${R.esc(name)}" aria-label="Watch how to do ${R.esc(name)}">▶ Demo</button>`;
+
+  // Picture failed to load: show the text note instead (no inline handlers, so a strict CSP works).
+  document.addEventListener('error', (e) => { const a = e.target && e.target.closest && e.target.closest('.demo-anim'); if (a) a.classList.add('noimg'); }, true);
 
   const cache = {};
   async function loadInfo(id) {
@@ -93,12 +114,14 @@
     let media = '';
     if (info.id) {
       media = `<div class="demo-anim" aria-label="Animated demonstration of ${R.esc(s.name)}">
-          <img src="${BASE}${info.id}/0.jpg" alt="${R.esc(s.name)}: start position" onerror="this.closest('.demo-anim').classList.add('noimg')" />
-          <img src="${BASE}${info.id}/1.jpg" alt="${R.esc(s.name)}: end position" class="frame2" onerror="this.closest('.demo-anim').classList.add('noimg')" />
+          <img src="${BASE}${info.id}/0.jpg" alt="${R.esc(s.name)}: start position" />
+          <img src="${BASE}${info.id}/1.jpg" alt="${R.esc(s.name)}: end position" class="frame2" />
           <span class="demo-tag start">Start</span><span class="demo-tag end">Finish</span>
           <div class="demo-noimg small muted">Pictures couldn't load. Check your internet connection.</div>
         </div>
         ${info.similar ? '<div class="tiny muted" style="margin-top:6px">Shows a very similar movement. Use the same form with your equipment.</div>' : ''}`;
+    } else if (info.svg) {
+      media = `<div class="demo-svg">${info.svg}</div>`;
     } else {
       media = `<div class="demo-anim noimg" style="min-height:90px"><div class="demo-noimg small muted" style="display:block">No pictures for this one. Follow the steps below.</div></div>`;
     }

@@ -109,12 +109,43 @@
     return n;
   }
 
+  // A day counts toward the streak when anything was tracked: food, water, steps, sleep, weight,
+  // a workout, mood, a supplement or a check-in photo. Miss a whole day and the streak starts again.
+  R.activeOn = function (key) {
+    const d = R.peekDay(key);
+    if (R.state.weights && R.state.weights[key] != null) return true;
+    if (R.state.checkins && R.state.checkins[key]) return true;
+    if (!d) return false;
+    return R.dayTotals(d).items > 0 || d.water > 0 || d.steps > 0 || (d.sleep && d.sleep.h) || (d.workouts && d.workouts.length) || d.mood || Object.values(d.supps || {}).some(Boolean);
+  };
+  function streakOf(fnKey) {
+    let key = R.todayKey(), n = 0;
+    if (!fnKey(key)) key = R.addDays(key, -1);
+    while (fnKey(key) && n < 3650) { n++; key = R.addDays(key, -1); }
+    return n;
+  }
   R.streaks = function () {
     const T = R.state.targets;
+    let best = R.state.bestStreak || 0;
+    const active = streakOf(R.activeOn);
+    if (active > best) best = active;
     return {
+      active,
+      best,
+      doneToday: R.activeOn(R.todayKey()),
       logged: streakFrom((d) => d && R.dayTotals(d).items > 0),
       protein: streakFrom((d) => d && R.dayTotals(d).protein >= T.protein * 0.95),
     };
+  };
+  // Celebrate the first thing tracked each day (called after every save).
+  R.checkStreak = function () {
+    if (!R.state || !R.state.profile) return;
+    const today = R.todayKey();
+    if (R.state.streakDay === today || !R.activeOn(today)) return;
+    const st = R.streaks();
+    R.state.streakDay = today;
+    if (st.active > (R.state.bestStreak || 0)) R.state.bestStreak = st.active;
+    if (R.toast) setTimeout(() => R.toast(st.active > 1 ? `🔥 ${st.active}-day streak! Keep it going.` : '🔥 Streak started! Come back tomorrow to keep it.'), 50);
   };
 
   // ---------- Weekly competition ----------

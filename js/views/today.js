@@ -42,7 +42,11 @@
     const moods = ['😫', '😕', '😐', '🙂', '😄'];
 
     const isToday = key === R.todayKey();
-    return `${isToday ? R.coachCardHtml() : ''}
+    const ann = isToday && R.cloud && R.cloud.announcements ? R.cloud.announcements.filter((a) => !(R.state.dismissedAnn || []).includes(a.id)) : [];
+    const prod = isToday ? R.productivity(7) : null;
+    return `${ann.map((a) => `<div class="card announce" data-noi18n><div class="row between"><b>📣 ${R.esc(a.title)}</b><button class="icon-btn sm" data-act="dismissAnn" data-id="${a.id}" aria-label="Dismiss">✕</button></div><p class="small" style="margin:6px 0 0">${R.esc(a.body)}</p></div>`).join('')}
+    ${isToday && !st.doneToday && st.active > 0 ? `<div class="card streak-risk"><b>🔥 Keep your ${st.active}-day streak</b><span class="small">Track anything today: a meal, a glass of water or your weight.</span></div>` : ''}
+    ${isToday ? R.coachCardHtml() : ''}
     <div class="card">
       <div class="hero">
         <div class="score-ring">${R.ring(score / 100, 'var(--accent)', 132, 12)}
@@ -51,14 +55,14 @@
         <div class="rings">
           ${mini('Calories', Math.round(t.cal), calT, '', 'var(--c-cal)')}
           ${mini('Protein', Math.round(t.protein), T.protein, 'g', 'var(--c-protein)')}
-          ${mini('Water', R.U.vol(day.water), R.U.vol(T.water), R.metric() ? ' ml' : ' oz', 'var(--c-water)')}
+          ${miniWater(day.water, T.water)}
           ${mini('Steps', day.steps, T.steps, '', 'var(--c-steps)')}
         </div>
       </div>
       <div class="divider"></div>
       <div class="row between wrap">
         <div class="row wrap" style="gap:8px">
-          <span class="badge">🔥 ${st.logged} day streak</span>
+          <span class="badge streak-badge ${st.doneToday ? 'lit' : ''}">🔥 ${st.active} day streak</span>
           <span class="badge" style="background:color-mix(in srgb, var(--c-protein) 14%, transparent);color:var(--c-protein)">💪 ${st.protein} protein days</span>
         </div>
         <div class="small muted num">${remaining >= 0 ? `<b class="accent">${R.fmt(remaining)}</b> kcal left` : `<b style="color:var(--danger)">${R.fmt(-remaining)}</b> kcal over`}${t.burned ? ` · ${R.fmt(t.burned)} burned` : ''}</div>
@@ -81,16 +85,21 @@
 
       ${microsCard(day)}
 
+      ${prod ? `<div class="card tap prod-card" data-act="tab" data-tab="insights">
+        <div class="card-head"><h3>📊 Productivity (7 days)</h3><b class="num prod-score">${prod.overall}%</b></div>
+        <div class="prod-mini">${[['🎯', prod.nutrition], ['💪', prod.protein], ['💧', prod.hydration], ['👟', prod.activity], ['😴', prod.sleep], ['🏋️', prod.training]].map(([i, p]) => `<div><span>${i}</span>${R.bar(p / 100, p >= 70 ? 'var(--accent)' : p >= 50 ? 'var(--yellow)' : 'var(--danger)')}</div>`).join('')}</div>
+        <div class="small muted" style="margin-top:8px">See every area →</div></div>` : ''}
+
       <div class="card">
         <div class="card-head"><h3>Meals</h3><span class="small muted num">${R.fmt(t.cal)} kcal</span></div>
         <div class="list">${mealRows}</div>
       </div>
 
       <div class="card">
-        <div class="card-head"><h3>💧 Water</h3><span class="num"><b>${R.fmt(R.U.vol(day.water))}</b> <span class="muted">/ ${R.fmt(R.U.vol(T.water))} ${R.U.vu()}</span></span></div>
+        <div class="card-head"><h3>💧 Water</h3><span class="num"><b>${R.fmtVol(day.water)}</b> <span class="muted">/ ${R.fmtVol(T.water)}</span></span></div>
         ${R.bar(day.water / T.water, 'var(--c-water)')}
         <div class="quick" style="margin-top:12px">
-          ${(R.metric() ? [[250, '+250 ml'], [500, '+500 ml'], [750, '+750 ml'], [-250, '−250']] : [[8, '+8 oz'], [16, '+16 oz'], [24, '+24 oz'], [-8, '−8']])
+          ${[[250, '+250 ml'], [500, '+500 ml'], [1000, '+1 L'], [-250, '−250 ml']]
             .map(([v, l]) => `<button class="btn ${v < 0 ? 'ghost' : ''}" data-act="water" data-v="${R.U.volIn(v)}">${l}</button>`).join('')}
         </div>
       </div>
@@ -152,6 +161,19 @@
         </div>
       </div>
     </div>`;
+  };
+
+  function miniWater(oz, targetOz) {
+    const p = targetOz ? oz / targetOz : 0;
+    return `<div class="mini">
+        <div class="mini-ring">${R.ring(p, 'var(--c-water)', 50, 6)}<div class="pct">${Math.round(p * 100)}%</div></div>
+        <div class="meta"><b class="num">${R.fmtVol(oz)}<span class="muted" style="font-weight:500;font-size:12px"> / ${R.fmtVol(targetOz)}</span></b><span>Water</span></div>
+      </div>`;
+  }
+
+  A.dismissAnn = (el) => {
+    R.state.dismissedAnn = (R.state.dismissedAnn || []).concat(+el.dataset.id).slice(-50);
+    R.save(); R.render();
   };
 
   function microsCard(day) {

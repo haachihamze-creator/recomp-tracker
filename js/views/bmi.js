@@ -6,7 +6,7 @@
   R.heightInput = function (id, totalIn, live) {
     const metric = R.metric();
     return `<div class="height-wrap">
-        <input type="text" id="${id}" value="${totalIn ? R.esc(R.fmtHeight(totalIn, metric)) : ''}" placeholder="${metric ? 'e.g. 175 cm' : 'e.g. 5\'9"'}"
+        <input type="text" id="${id}" value="${totalIn ? R.esc(R.fmtHeight(totalIn, metric)) : ''}" placeholder="${metric ? 'e.g. 175 cm' : 'e.g. 5\'9&quot;'}"
           inputmode="${metric ? 'decimal' : 'text'}" autocomplete="off" autocapitalize="none" spellcheck="false" data-input="heightLive" data-live="${live || ''}" />
         ${metric ? '' : `<button type="button" class="btn sm mark" data-act="insertMark" data-for="${id}" data-v="'" aria-label="Insert feet mark">ft ′</button>
         <button type="button" class="btn sm mark" data-act="insertMark" data-for="${id}" data-v='"' aria-label="Insert inches mark">in ″</button>`}
@@ -94,6 +94,7 @@
 
   // Switch units everywhere (stored data is unchanged, only display converts).
   A.setUnits = (el) => {
+    R.keepProfileDraft && R.keepProfileDraft();
     R.state.settings.units = el.dataset.v;
     R.save(); R.render();
     R.toast(el.dataset.v === 'metric' ? 'Using cm, kg and ml' : "Using ft/in, lb and fl oz");

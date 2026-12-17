@@ -7,6 +7,9 @@ window.R.CONFIG = {
   supabaseUrl: 'https://htwavaxwegdhkwltzocd.supabase.co',
   supabaseKey: 'sb_publishable_O8s2TF61zkq3L074neKTtA_aZWde3Xf',
 
+  // Public key for phone notifications (the private half is kept on the server).
+  vapidPublicKey: 'BEEcXY7bm4GBrSCpY5xWlrtJyihG6Ge4-sa77QOc82O8vERPobBc1fy-kesQRu0FwQZ5cwOfExqiMb3rMgJBFkk',
+
   // Turn on after setting up Sign in with Apple in Supabase (needs an Apple Developer account).
   appleEnabled: false,
 

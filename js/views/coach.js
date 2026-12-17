@@ -205,6 +205,13 @@
   const coachSystem = (c) => `You are ${c.name}, ${c.title.toLowerCase()} in a nutrition and workout tracking app. ${c.intro}
 Be friendly, specific and concise (under 150 words). Use the person's units. You are not a doctor: for injuries, pain, eating disorders, pregnancy or medical conditions, advise seeing a professional. Never suggest under 1,200 kcal (women) / 1,500 kcal (men) or unsafe practices. Respect food rules in the data (noPork true means never suggest pork, bacon, ham or gelatin).`;
 
+  // Last 12 turns for the AI: skip error notes, and start with the person's message (some models require it).
+  function forAi(list) {
+    const m = list.filter((x) => !(x.role !== 'user' && /^⚠️/.test(x.text || ''))).slice(-12);
+    while (m.length && m[0].role !== 'user') m.shift();
+    return m;
+  }
+
   async function askDirect(c, messages, context) {
     const ai = R.state.settings.ai;
     const ctrl = new AbortController();
@@ -217,7 +224,7 @@ Be friendly, specific and concise (under 150 words). Use the person's units. You
         signal: ctrl.signal,
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: coachSystem(c) + '\nPerson data: ' + JSON.stringify(context) }] },
-          contents: messages.slice(-12).map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] })),
+          contents: forAi(messages).map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] })),
           generationConfig: Object.assign({ temperature: 0.7, maxOutputTokens: 2048 }, R.geminiThinking(ai.model)),
         }),
       });
@@ -245,17 +252,18 @@ Be friendly, specific and concise (under 150 words). Use the person's units. You
     chat.push({ role: 'user', text: text.slice(0, 500), t: Date.now() });
     R.ui.coachBusy = true;
     R.save(); R.render(); scrollChat();
+    const account = R.KEY;
     let reply;
     try {
       const context = coachContext();
-      if (R.cloud && R.cloud.user) reply = (await R.cloud.coach({ goal: R.state.profile.goal, messages: chat.slice(-12), context })).reply;
+      if (R.cloud && R.cloud.user) reply = (await R.cloud.coach({ goal: R.state.profile.goal, messages: forAi(chat), context })).reply;
       else if (R.state.settings.ai.key) reply = await askDirect(c, chat, context);
       else reply = "I can chat once AI is set up (online accounts, or a Gemini key in Settings). Meanwhile, here's my top tip for you today: " + R.coachTips()[0].text;
     } catch (e) {
       reply = '⚠️ ' + e.message;
     }
     R.ui.coachBusy = false;
-    if (!R.state) return; // signed out meanwhile
+    if (!R.state || R.KEY !== account) return; // signed out (or someone else signed in) meanwhile
     R.state.coachChat.push({ role: 'coach', text: String(reply).slice(0, 3000), t: Date.now() });
     if (R.state.coachChat.length > 60) R.state.coachChat = R.state.coachChat.slice(-60);
     R.save();

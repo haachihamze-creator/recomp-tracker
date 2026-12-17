@@ -144,7 +144,8 @@
   const consentBox = () => `<label class="row small consent" style="gap:8px;cursor:pointer;align-items:flex-start">
       <input type="checkbox" id="auAgree" style="width:18px;height:18px;flex:none;margin-top:1px;accent-color:var(--accent)" />
       <span>I am 13 or older and agree to the <a href="#" class="accent" data-act="openLegal">Privacy Policy and Terms of Use</a>, including that the app is not medical advice.</span></label>`;
-  const logo = `<div class="logo">RE<span>COMP</span></div>`;
+  const langRow = () => `<div class="login-lang" data-noi18n>${Object.entries(R.LANGS || {}).map(([k, v]) => `<button class="${R.lang() === k ? 'on' : ''}" data-act="setLang" data-v="${k}">${v.native}</button>`).join('')}</div>`;
+  const logo = `<div class="brand"><img src="icons/icon-192.png" alt="" width="44" height="44" /><div class="logo">RE<span>COMP</span></div></div>`;
 
   R.views.login = function () {
     const online = R.cloud && R.cloud.enabled;
@@ -171,13 +172,14 @@
         <button class="btn block social" data-act="authOAuth" data-v="google"><span class="g-logo" aria-hidden="true">G</span> Continue with Google</button>
         ${(R.CONFIG || {}).appleEnabled
           ? '<button class="btn block social" data-act="authOAuth" data-v="apple"><span aria-hidden="true"></span> Continue with Apple</button>'
-          : '<button class="btn block social" disabled title="Coming soon"><span aria-hidden="true"></span> Continue with Apple (coming soon)</button>'}
+          : ''}
       </div>
       <div class="or"><span>or use email</span></div>` : '';
     const idField = online
       ? `<div class="field"><label for="auUser">Email</label><input type="text" inputmode="email" id="auUser" autocomplete="email" autocapitalize="none" spellcheck="false" data-enter="authSubmit" /></div>`
       : `<div class="field"><label for="auUser">Username</label><input type="text" id="auUser" autocomplete="username" autocapitalize="none" spellcheck="false" data-enter="authSubmit" /></div>`;
     return `<div class="onboard">
+      ${langRow()}
       <div class="card">
         ${logo}
         <p class="muted" style="margin:6px 0 16px">Your calories, macros, workouts, coach and progress in one place.</p>
@@ -203,7 +205,7 @@
     </div>`;
   };
 
-  const err = (m) => { const e = document.getElementById('authErr'); if (e) e.textContent = m; };
+  const err = (m) => { const e = document.getElementById('authErr'); if (e) e.textContent = R.tr ? R.tr(m) : m; };
   const busy = (on) => document.querySelectorAll('.onboard .btn').forEach((b) => { if (on) b.setAttribute('disabled', ''); else if (!b.title) b.removeAttribute('disabled'); });
 
   R.actions.authMode = (el) => { R.ui.authMode = el.dataset.v; R.render(); };

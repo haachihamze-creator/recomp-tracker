@@ -18,10 +18,15 @@
     len: (inch) => (inch == null ? null : R.metric() ? round1(inch * CM_PER_IN) : round1(inch)),
     lenIn: (v) => (R.metric() ? v / CM_PER_IN : v),
     lu: () => (R.metric() ? 'cm' : 'in'),
-    // water
-    vol: (oz) => (R.metric() ? Math.round((oz * ML_PER_OZ) / 10) * 10 : Math.round(oz)),
-    volIn: (v) => (R.metric() ? v / ML_PER_OZ : v),
-    vu: () => (R.metric() ? 'ml' : 'fl oz'),
+    // water: always millilitres / litres (stored in fl oz for older data)
+    vol: (oz) => Math.round((oz * ML_PER_OZ) / 10) * 10,
+    volIn: (v) => v / ML_PER_OZ,
+    vu: () => 'ml',
+  };
+  // 250 ml, 1.5 L
+  R.fmtVol = (oz) => {
+    const ml = Math.round((+oz || 0) * ML_PER_OZ / 10) * 10;
+    return ml >= 1000 ? (Math.round(ml / 100) / 10).toLocaleString() + ' L' : ml + ' ml';
   };
 
   R.fmtW = (lb) => (lb == null ? '–' : R.fmt(R.U.w(lb), 1) + ' ' + R.U.wu());

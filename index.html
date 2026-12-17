@@ -4,20 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#07090a" />
-  <title>Recomp tracker</title>
+  <meta name="description" content="Recomp: calorie, nutrition, workout and progress tracker with an AI coach and food scanner." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Recomp" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <title>Recomp</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css" />
-  <script>
-    // Apply the signed-in person's theme before paint to avoid a flash.
-    try {
-      var id = sessionStorage.getItem('recomp.session') || localStorage.getItem('recomp.session');
-      var s = id ? JSON.parse(localStorage.getItem('recomp.u.' + id) || '{}') : {};
-      var t = s.settings && s.settings.theme;
-      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
-    } catch (e) {}
-  </script>
+  <link rel="stylesheet" href="css/styles.css?v=20261217" />
+  <script src="js/boot.js?v=20261217"></script>
 </head>
 <body>
   <div class="app">
@@ -59,28 +59,32 @@
   <input type="file" id="scanCamInput" class="vh" accept="image/*" capture="environment" data-change="scanPick" tabindex="-1" aria-hidden="true" />
   <input type="file" id="scanFileInput" class="vh" accept="image/*" data-change="scanPick" tabindex="-1" aria-hidden="true" />
 
-  <script src="js/config.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.0/dist/umd/supabase.js"></script>
-  <script src="js/foods.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/store.js"></script>
-  <script src="js/units.js"></script>
-  <script src="js/calc.js"></script>
-  <script src="js/cloud.js"></script>
-  <script src="js/auth.js"></script>
-  <script src="js/views/coach.js"></script>
-  <script src="js/views/compete.js"></script>
-  <script src="js/views/demo.js"></script>
-  <script src="js/views/legal.js"></script>
-  <script src="js/views/today.js"></script>
-  <script src="js/views/menu.js"></script>
-  <script src="js/views/food.js"></script>
-  <script src="js/views/scan.js"></script>
-  <script src="js/views/workouts.js"></script>
-  <script src="js/views/program.js"></script>
-  <script src="js/views/progress.js"></script>
-  <script src="js/views/bmi.js"></script>
-  <script src="js/views/settings.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/config.js?v=20261217"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.0/dist/umd/supabase.js" integrity="sha384-XOgt1ZFimk4zHEFJt46uyOeRhPxz22jaYBEJlZAE8Ie/gBMAZv/K6K4iB5CnoMRX" crossorigin="anonymous"></script>
+  <script src="js/i18n.js?v=20261217"></script>
+  <script src="js/i18n-data.js?v=20261217"></script>
+  <script src="js/foods.js?v=20261217"></script>
+  <script src="js/ui.js?v=20261217"></script>
+  <script src="js/store.js?v=20261217"></script>
+  <script src="js/units.js?v=20261217"></script>
+  <script src="js/calc.js?v=20261217"></script>
+  <script src="js/cloud.js?v=20261217"></script>
+  <script src="js/auth.js?v=20261217"></script>
+  <script src="js/views/coach.js?v=20261217"></script>
+  <script src="js/views/compete.js?v=20261217"></script>
+  <script src="js/views/demo.js?v=20261217"></script>
+  <script src="js/views/legal.js?v=20261217"></script>
+  <script src="js/views/today.js?v=20261217"></script>
+  <script src="js/views/menu.js?v=20261217"></script>
+  <script src="js/views/food.js?v=20261217"></script>
+  <script src="js/views/scan.js?v=20261217"></script>
+  <script src="js/views/workouts.js?v=20261217"></script>
+  <script src="js/views/program.js?v=20261217"></script>
+  <script src="js/views/progress.js?v=20261217"></script>
+  <script src="js/views/bmi.js?v=20261217"></script>
+  <script src="js/views/settings.js?v=20261217"></script>
+  <script src="js/views/insights.js?v=20261217"></script>
+  <script src="js/views/admin.js?v=20261217"></script>
+  <script src="js/app.js?v=20261217"></script>
 </body>
 </html>

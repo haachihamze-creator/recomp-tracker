@@ -200,6 +200,48 @@
     ['Sports drink', 'Drinks', '20 fl oz bottle', 140, 0, 34, 0, 0, 34],
     ['Energy drink', 'Drinks', '1 can', 110, 0, 28, 0, 0, 27],
     ['Beer', 'Drinks', '12 fl oz', 153, 1.6, 12.6, 0, 0, 0],
+
+    // ---- Somali & East African ----
+    ['Canjeero / laxoox (Somali pancake)', 'Somali & East African', '1 medium (about 70 g)', 125, 4, 25, 1, 1.5, 1],
+    ['Injera', 'Somali & East African', '1 large round', 300, 10, 60, 2, 7, 1],
+    ['Muufo (corn flatbread)', 'Somali & East African', '1 piece', 220, 5, 40, 4, 3, 2],
+    ['Sabaayad / chapati', 'Somali & East African', '1 piece', 240, 6, 36, 8, 2, 1],
+    ['Malawax (sweet crepe)', 'Somali & East African', '1 crepe', 160, 5, 22, 6, 0.5, 6],
+    ['Bariis iskukaris (spiced rice)', 'Somali & East African', '1 cup', 320, 6, 52, 9, 2, 2],
+    ['Suqaar (beef stir-fry)', 'Somali & East African', '1 cup (about 150 g)', 330, 34, 6, 19, 1.5, 3],
+    ['Suqaar (chicken)', 'Somali & East African', '1 cup (about 150 g)', 280, 36, 6, 12, 1.5, 3],
+    ['Goat meat (hilib ari), stewed', 'Somali & East African', '1 palm (4 oz)', 200, 30, 2, 8, 0, 0],
+    ['Lamb (hilib ido), roasted', 'Somali & East African', '1 palm (4 oz)', 290, 28, 0, 19, 0, 0],
+    ['Camel meat, cooked', 'Somali & East African', '1 palm (4 oz)', 180, 32, 0, 5, 0, 0],
+    ['Camel milk', 'Somali & East African', '1 cup (240 ml)', 110, 7.5, 11, 4.5, 0, 11],
+    ['Sambuusa (beef)', 'Somali & East African', '1 piece', 180, 7, 16, 10, 1, 1],
+    ['Sambuusa (vegetable)', 'Somali & East African', '1 piece', 140, 3, 18, 7, 2, 1],
+    ['Maraq (meat soup)', 'Somali & East African', '1 bowl', 230, 18, 14, 11, 3, 4],
+    ['Fuul (fava beans)', 'Somali & East African', '1 cup', 240, 13, 34, 6, 9, 3],
+    ['Digaag qumbe (coconut chicken)', 'Somali & East African', '1 cup', 380, 30, 10, 24, 2, 4],
+    ['Baasto (spaghetti with sauce)', 'Somali & East African', '1 cup', 300, 11, 48, 7, 3, 6],
+    ['Cambuulo (adzuki beans)', 'Somali & East African', '1 cup', 330, 12, 50, 9, 12, 4],
+    ['Shaah (spiced tea with milk & sugar)', 'Somali & East African', '1 cup', 90, 2, 15, 2.5, 0, 14],
+    ['Xalwo (Somali halwa)', 'Somali & East African', '1 piece (30 g)', 130, 0.5, 24, 4, 0, 20],
+    ['Kac kac (fried dough)', 'Somali & East African', '1 piece', 150, 2.5, 18, 8, 0.5, 6],
+    ['Bajiye (bean fritters)', 'Somali & East African', '3 pieces', 190, 7, 20, 9, 5, 1],
+    ['Ugali', 'Somali & East African', '1 cup', 220, 5, 47, 1.5, 3, 0],
+    ['Sukuma wiki (collard greens)', 'Somali & East African', '1 cup', 90, 3, 9, 5, 4, 1],
+    ['Dates (timir)', 'Somali & East African', '3 dates', 200, 1.3, 54, 0.1, 4.8, 48],
+
+    // ---- More everyday foods ----
+    ['Oatmeal with milk & banana', 'Breakfast', '1 bowl', 330, 12, 58, 7, 6, 20],
+    ['Peanut butter toast', 'Breakfast', '1 slice + 1 tbsp', 175, 6.5, 18, 9, 2, 3],
+    ['Avocado toast', 'Breakfast', '1 slice + ½ avocado', 240, 5, 23, 15, 7, 2],
+    ['Greek yogurt with berries', 'Breakfast', '1 cup + ½ cup berries', 190, 20, 20, 3, 2, 14],
+    ['Hummus with pita', 'Snacks', '¼ cup + 1 small pita', 250, 9, 34, 9, 6, 1],
+    ['Beef shawarma plate', 'Meals', '1 plate', 700, 40, 60, 32, 5, 5],
+    ['Lentil soup', 'Meals', '1 bowl', 230, 14, 36, 3, 13, 4],
+    ['Grilled fish (tilapia)', 'Protein', '1 fillet (4 oz)', 145, 30, 0, 3, 0, 0],
+    ['Beef burger (no bun)', 'Protein', '1 patty (4 oz)', 280, 23, 0, 20, 0, 0],
+    ['Pizza (cheese)', 'Meals', '1 large slice', 285, 12, 36, 10, 2.5, 4],
+    ['Sushi roll (salmon)', 'Meals', '6 pieces', 300, 13, 42, 8, 2, 8],
+    ['Papaya', 'Fruit', '1 cup', 62, 0.7, 16, 0.4, 2.5, 11],
   ];
 
   const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -212,4 +254,13 @@
     base: [r[3], r[4], r[5], r[6], r[7], r[8]], // kcal, P, C, F, fiber, sugar
   }));
   R.slug = slug;
+  R.BUILTIN_FOODS = R.FOODS.slice();
+  // Foods the app owner adds from the Admin page (loaded from the server).
+  R.setAppFoods = function (rows) {
+    const extra = (rows || []).filter((f) => f && f.id && !R.BUILTIN_FOODS.some((b) => b.id === f.id)).map((f) => ({
+      id: f.id, name: String(f.name), cat: String(f.cat || 'Other'), portion: String(f.portion),
+      base: [+f.kcal || 0, +f.protein || 0, +f.carbs || 0, +f.fat || 0, +f.fiber || 0, +f.sugar || 0], owner: true,
+    }));
+    R.FOODS = R.BUILTIN_FOODS.concat(extra);
+  };
 })(window.R = window.R || {});

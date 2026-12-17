@@ -86,7 +86,8 @@
   A.editWorkout = (el) => {
     const w = JSON.parse(JSON.stringify(R.state.days[el.dataset.date].workouts[+el.dataset.idx]));
     // Show lifting weights in the chosen units while editing.
-    (w.exercises || []).forEach((e) => e.sets.forEach((st) => { if (st.weight !== '' && st.weight != null) st.weight = R.U.w(+st.weight); }));
+    // Remember the exact stored lb so an unchanged weight isn't rounded on save.
+    (w.exercises || []).forEach((e) => e.sets.forEach((st) => { if (st.weight !== '' && st.weight != null) { st.lb = +st.weight; st.weight = R.U.w(+st.weight); } }));
     if (w.duration == null) w.duration = '';
     if (w.cal == null) w.cal = '';
     R.openSheet({ type: 'workout', date: el.dataset.date, idx: +el.dataset.idx, w });
@@ -175,7 +176,12 @@
     // Weights are typed in the chosen units; store them in lb.
     w.exercises = w.exercises.filter((e) => e.name.trim()).map((e) => ({
       name: e.name.trim(),
-      sets: e.sets.filter((x) => x.reps !== '' || x.weight !== '').map((x) => ({ reps: x.reps, weight: x.weight === '' ? '' : Math.round(R.U.wIn(+x.weight) * 10) / 10 })),
+      sets: e.sets.filter((x) => x.reps !== '' || x.weight !== '').map((x) => ({
+        reps: x.reps,
+        weight: x.weight === '' ? ''
+          : (x.lb != null && +x.weight === +R.U.w(x.lb)) ? x.lb
+          : Math.round(R.U.wIn(+x.weight) * 10) / 10,
+      })),
     }));
     w.quick = false;
     if (s.programDay != null && R.state.program) R.state.program.lastDone = s.programDay;

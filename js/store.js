@@ -63,6 +63,20 @@
       delete p.heightFt;
     }
     if (p && !p.training) p.training = { days: 4, level: 'beginner', place: 'gym' };
+    // Imported or restored days may miss fields; fill them so screens never crash.
+    if (!out.days || typeof out.days !== 'object') out.days = {};
+    Object.keys(out.days).forEach((k) => {
+      const d = out.days[k];
+      if (!d || typeof d !== 'object') { delete out.days[k]; return; }
+      if (!Array.isArray(d.meals)) d.meals = [[], [], []];
+      if (!d.sleep || typeof d.sleep !== 'object') d.sleep = { h: null, q: null };
+      if (!d.supps || typeof d.supps !== 'object') d.supps = {};
+      if (!Array.isArray(d.workouts)) d.workouts = [];
+      if (typeof d.water !== 'number') d.water = +d.water || 0;
+      if (typeof d.steps !== 'number') d.steps = +d.steps || 0;
+    });
+    ['weights', 'measurements'].forEach((k) => { if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {}; });
+    ['photos', 'customFoods', 'presets', 'favorites', 'supplements'].forEach((k) => { if (!Array.isArray(out[k])) out[k] = defaults()[k]; });
     return out;
   }
 
@@ -88,16 +102,18 @@
     return copy;
   }
 
+  // Write this device's copy only (no cloud upload, no timestamp change).
+  R.saveLocal = function () {
+    if (!R.KEY || !R.state) return false;
+    try { localStorage.setItem(R.KEY, JSON.stringify(forDevice(R.state))); return true; } catch (e) { return false; }
+  };
+
   R.save = function () {
     if (!R.KEY || !R.state) return false;
+    R.checkStreak && R.checkStreak();
     R.state.savedAt = Date.now();
-    let ok = true;
-    try {
-      localStorage.setItem(R.KEY, JSON.stringify(forDevice(R.state)));
-    } catch (e) {
-      ok = false;
-      if (!(R.cloud && R.cloud.user)) R.toast && R.toast('Storage is full. Delete some photos or export a backup.');
-    }
+    const ok = R.saveLocal();
+    if (!ok && !(R.cloud && R.cloud.user)) R.toast && R.toast('Storage is full. Delete some photos or export a backup.');
     if (R.cloud && R.cloud.user) { R.cloud.queueSave(); return true; }
     return ok;
   };
@@ -142,7 +158,7 @@
     return R.FOODS.concat(R.state.customFoods);
   };
   R.findFood = function (id) {
-    return R.allFoods().find((f) => f.id === id) || null;
+    return R.allFoods().find((f) => f.id === id) || (R.ui && R.ui.onlineFoods && R.ui.onlineFoods[id]) || null;
   };
   R.makeItem = function (food, mult) {
     return { fid: food.id, name: food.name, portion: food.portion, mult: mult || 1, base: food.base.slice() };
