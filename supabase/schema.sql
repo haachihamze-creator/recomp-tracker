@@ -219,3 +219,11 @@ create trigger weekly_scores_check before insert or update on public.weekly_scor
 --    check-ins capped to real uploaded check-in photos.
 --  * pg_cron job 'recomp-notify' runs the notify Edge Function hourly.
 --  * Size limits on user_data/backups; TRUNCATE/TRIGGER/REFERENCES revoked from users.
+
+-- ---------- Added 2026-12-19 (migration push_reminders_v2) ----------
+--  * profiles.push_log jsonb (server-only, protected by profiles_guard): dates of once-a-day reminders sent.
+--  * private.day_active(jsonb): same "tracked anything" rule as the app's R.activeOn.
+--  * push_due() now returns (user_id, kind, lang, subs, mark, n) with kinds nudge / water / meal / streak,
+--    driven by the reminder settings synced in user_data (settings.reminders).
+--  * push_mark(user, key, value): records a sent reminder (service role only).
+--  * pg_cron job 'recomp-notify' now runs every 15 minutes.

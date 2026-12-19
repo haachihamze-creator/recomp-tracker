@@ -3,11 +3,16 @@
   const A = R.actions;
   const SUGGEST = ['Bench press', 'Incline dumbbell press', 'Squat', 'Deadlift', 'Romanian deadlift', 'Overhead press', 'Barbell row', 'Pull-up', 'Lat pulldown', 'Seated cable row', 'Dumbbell curl', 'Tricep pushdown', 'Leg press', 'Lunges', 'Leg curl', 'Leg extension', 'Lateral raise', 'Hip thrust', 'Calf raise', 'Push-up', 'Dips', 'Plank'];
 
+  // Lifting weights are stored in lb (like the rest of the app) and always shown in kg.
+  const LB_PER_KG = 2.2046226;
+  R.lbToKg = (lb) => Math.round((+lb / LB_PER_KG) * 10) / 10;
+  R.kgToLb = (kg) => Math.round(+kg * LB_PER_KG * 10) / 10;
+  R.fmtKg = (kg) => (Math.round(+kg * 10) / 10) + ' kg';
   function setsSummary(ex) {
     const sets = ex.sets.filter((s) => s.reps);
     if (!sets.length) return '';
     const top = sets.reduce((a, b) => ((+b.weight || 0) > (+a.weight || 0) ? b : a));
-    return sets.length + '×' + (top.reps || '?') + (top.weight ? ' @ ' + R.fmtW(+top.weight) : '');
+    return sets.length + '×' + (top.reps || '?') + (top.weight ? ' @ ' + R.fmtKg(R.lbToKg(top.weight)) : '');
   }
 
   // Most recent previous session of an exercise before the given date.
@@ -85,15 +90,16 @@
   };
   A.editWorkout = (el) => {
     const w = JSON.parse(JSON.stringify(R.state.days[el.dataset.date].workouts[+el.dataset.idx]));
-    // Show lifting weights in the chosen units while editing.
+    // Show lifting weights in kg while editing.
     // Remember the exact stored lb so an unchanged weight isn't rounded on save.
-    (w.exercises || []).forEach((e) => e.sets.forEach((st) => { if (st.weight !== '' && st.weight != null) { st.lb = +st.weight; st.weight = R.U.w(+st.weight); } }));
+    (w.exercises || []).forEach((e) => e.sets.forEach((st) => { if (st.weight !== '' && st.weight != null) { st.lb = +st.weight; st.weight = R.lbToKg(st.weight); } }));
     if (w.duration == null) w.duration = '';
     if (w.cal == null) w.cal = '';
     R.openSheet({ type: 'workout', date: el.dataset.date, idx: +el.dataset.idx, w });
   };
 
   R.sheets.workout = (s) => {
+    if (s.pick) return R.exPickerHtml(s);
     const w = s.w;
     const est = R.workoutCalories(Object.assign({}, w, { cal: null }));
     const names = new Set(SUGGEST);
@@ -104,17 +110,23 @@
         <div class="row">
           <input type="text" list="exNames" placeholder="Exercise (e.g. Bench press)" value="${R.esc(ex.name)}" data-change="exName" data-ei="${ei}" />
           ${R.hasDemo(ex.name) ? R.demoBtn(ex.name) : ''}
+          <button class="btn sm ghost" data-act="exSwap" data-j="${ei}" aria-label="Swap for another exercise">⇄</button>
           <button class="btn sm ghost" data-act="exRemove" data-ei="${ei}" aria-label="Remove exercise">✕</button>
         </div>
         ${last ? `<div class="tiny muted last-hint" style="margin-top:6px">Last time (${R.shortDate(last.date)}): <b>${R.esc(last.text)}</b></div>` : ''}
-        <div class="set-row tiny muted" style="margin-top:8px"><span>Set</span><span>Reps</span><span>Weight (${R.U.wu()})</span><span></span></div>
+        <div class="set-row tiny muted" style="margin-top:8px"><span>Set</span><span>Reps</span><span>Weight (kg)</span><span></span></div>
         ${ex.sets.map((st, si) => `<div class="set-row">
           <span class="muted num">${si + 1}</span>
           <input type="number" inputmode="numeric" value="${st.reps}" data-change="setVal" data-ei="${ei}" data-si="${si}" data-f="reps" />
           <input type="number" inputmode="decimal" value="${st.weight}" data-change="setVal" data-ei="${ei}" data-si="${si}" data-f="weight" />
           <button class="btn sm ghost" data-act="setRemove" data-ei="${ei}" data-si="${si}" aria-label="Remove set">−</button>
         </div>`).join('')}
-        <button class="btn sm" style="margin-top:8px" data-act="setAdd" data-ei="${ei}">+ Set</button>
+        <div class="row wrap" style="gap:6px;margin-top:8px">
+          <button class="btn sm" data-act="setAdd" data-ei="${ei}">+ Set</button>
+          <span class="spacer"></span>
+          <button class="btn sm ghost" data-act="exKgStep" data-ei="${ei}" data-d="-2.5" aria-label="Lower every set by 2.5 kg">−2.5 kg</button>
+          <button class="btn sm ghost" data-act="exKgStep" data-ei="${ei}" data-d="2.5" aria-label="Raise every set by 2.5 kg">+2.5 kg</button>
+        </div>
       </div>`;
     }).join('');
 
@@ -126,7 +138,8 @@
         <div class="field"><label>Calories burned</label><input type="number" inputmode="numeric" value="${w.cal}" id="wCal" data-change="wField" data-f="cal" placeholder="${est ? '≈ ' + est + ' (auto)' : 'auto'}" /></div>
         <div class="field full"><label>Notes</label><input type="text" value="${R.esc(w.notes || '')}" data-change="wField" data-f="notes" placeholder="optional (e.g. push day, felt strong)" /></div>
       </div>
-      <div class="row between" style="margin:16px 0 8px"><div class="label">Exercises (optional)</div><button class="btn sm" data-act="exAdd">+ Exercise</button></div>
+      <div class="row between" style="margin:16px 0 8px"><div class="label">Exercises (optional)</div><button class="btn sm" data-act="exAdd">+ Blank</button></div>
+      <button class="btn block exp-open" style="margin-bottom:10px" data-act="exPickAdd">🔍 Search & add exercise</button>
       <div class="stack">${exs || '<div class="small muted">Add exercises to track sets, reps and weights.</div>'}</div>
       <datalist id="exNames">${[...names].map((n) => `<option value="${R.esc(n)}">`).join('')}</datalist>
       <div class="row" style="margin-top:18px">
@@ -147,6 +160,9 @@
     }
   };
   A.exAdd = () => { R.ui.sheet.w.exercises.push({ name: '', sets: [{ reps: '', weight: '' }, { reps: '', weight: '' }, { reps: '', weight: '' }] }); R.renderSheet(); };
+  // Exercise search (js/exercises.js), shared with the plan-day editor.
+  A.exPickAdd = () => R.openExPicker('add');
+  A.exSwap = (el) => R.openExPicker('swap', +el.dataset.j);
   A.exRemove = (el) => { R.ui.sheet.w.exercises.splice(+el.dataset.ei, 1); R.renderSheet(); };
   A.exName = (el) => {
     const ei = +el.dataset.ei;
@@ -164,6 +180,19 @@
     ex.sets.push({ reps: prev.reps, weight: prev.weight });
     R.renderSheet();
   };
+  // Change the weight of every set of one exercise at once (e.g. it felt too heavy).
+  A.exKgStep = (el) => {
+    const ex = R.ui.sheet.w.exercises[+el.dataset.ei];
+    const d = +el.dataset.d;
+    const base = ex.sets.find((st) => st.weight !== '' && +st.weight > 0);
+    ex.sets.forEach((st) => {
+      const cur = st.weight !== '' && +st.weight > 0 ? +st.weight : (base ? +base.weight : 0);
+      const v = Math.max(0, Math.round((cur + d) * 10) / 10);
+      st.weight = v || '';
+      delete st.lb;
+    });
+    R.renderSheet();
+  };
   A.setRemove = (el) => { R.ui.sheet.w.exercises[+el.dataset.ei].sets.splice(+el.dataset.si, 1); R.renderSheet(); };
   A.setVal = (el) => { R.ui.sheet.w.exercises[+el.dataset.ei].sets[+el.dataset.si][el.dataset.f] = el.value === '' ? '' : +el.value; };
 
@@ -173,18 +202,22 @@
     if (active && active.dataset && active.dataset.change) A[active.dataset.change](active);
     const s = R.ui.sheet;
     const w = s.w;
-    // Weights are typed in the chosen units; store them in lb.
+    // Weights are typed in kg; store them in lb.
     w.exercises = w.exercises.filter((e) => e.name.trim()).map((e) => ({
       name: e.name.trim(),
       sets: e.sets.filter((x) => x.reps !== '' || x.weight !== '').map((x) => ({
         reps: x.reps,
         weight: x.weight === '' ? ''
-          : (x.lb != null && +x.weight === +R.U.w(x.lb)) ? x.lb
-          : Math.round(R.U.wIn(+x.weight) * 10) / 10,
+          : (x.lb != null && +x.weight === R.lbToKg(x.lb)) ? x.lb
+          : R.kgToLb(x.weight),
       })),
     }));
     w.quick = false;
-    if (s.programDay != null && R.state.program) R.state.program.lastDone = s.programDay;
+    if (s.programDay != null && R.state.program) {
+      R.state.program.lastDone = s.programDay;
+      const up = updatePlanWeights(R.state.program.week[s.programDay], w.exercises, s.date);
+      if (up) setTimeout(() => R.toast('💪 ' + up + ' ready for next time: +2.5 kg'), 1600);
+    }
     if (w.cal === '') w.cal = null;
     if (w.duration === '') w.duration = null;
     const day = R.getDay(s.date);
@@ -192,6 +225,36 @@
     else day.workouts[s.idx] = w;
     R.save(); R.closeSheet(); R.render(); R.toast('Workout saved');
   };
+  // Progressive overload: after each plan workout, look at what was lifted and decide per exercise:
+  //  up   = every set reached the top of the rep range  -> add 2.5 kg next time
+  //  down = reps fell below the bottom of the range       -> too heavy, drop 2.5 kg
+  //  stay = in the range                                  -> same weight, aim for the top reps
+  const topReps = (r) => { const nums = String(r || '').match(/\d+/g); return nums && !/sec|min/i.test(String(r)) ? +nums[nums.length - 1] : 0; };
+  const bottomReps = (r) => { const nums = String(r || '').match(/\d+/g); return nums && !/sec|min/i.test(String(r)) ? +nums[0] : 0; };
+  function updatePlanWeights(day, exercises, date) {
+    if (!day || !day.items) return '';
+    const up = [];
+    exercises.forEach((ex) => {
+      const item = day.items.find((x) => String(x.name).trim().toLowerCase() === ex.name.trim().toLowerCase());
+      const done = ex.sets.filter((x) => x.weight !== '' && +x.weight > 0);
+      if (!item || !done.length) return;
+      const heavyLb = Math.max(...done.map((x) => +x.weight));
+      const kg = Math.round(R.lbToKg(heavyLb) * 2) / 2; // nearest 0.5 kg
+      const atTop = done.filter((x) => +x.weight === heavyLb);
+      const goal = topReps(item.reps);
+      const hitAll = goal > 0 && atTop.length >= Math.min(+item.sets || 1, done.length) && atTop.every((x) => +x.reps >= goal);
+      const low = bottomReps(item.reps);
+      const avg = atTop.reduce((a, x) => a + (+x.reps || 0), 0) / atTop.length;
+      const tooHeavy = !hitAll && low > 0 && avg < low && kg > 2.5;
+      item.kg = kg;
+      item.last = { kg, reps: atTop.map((x) => +x.reps || 0), date };
+      item.advice = hitAll ? 'up' : tooHeavy ? 'down' : 'stay';
+      item.next = hitAll ? Math.round((kg + 2.5) * 10) / 10 : tooHeavy ? Math.round((kg - 2.5) * 10) / 10 : kg;
+      if (hitAll) up.push(item.name);
+    });
+    return up.slice(0, 2).join(', ') + (up.length > 2 ? ' +' + (up.length - 2) + ' more' : '');
+  }
+
   A.wDelete = () => {
     const s = R.ui.sheet;
     R.getDay(s.date).workouts.splice(s.idx, 1);

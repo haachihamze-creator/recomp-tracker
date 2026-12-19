@@ -176,7 +176,7 @@
           </div>
         </div>
         <div class="tiny muted" style="margin-bottom:8px">🔥 Warm-up: ${R.esc(d.warmup)}</div>
-        <div class="list">${d.items.map((x) => `<div class="item"><div class="grow"><div class="name" style="white-space:normal">${R.esc(x.name)}</div><div class="sub">Rest ${R.esc(x.rest || '—')}</div></div><div class="num" style="font-weight:700;white-space:nowrap">${R.esc(String(x.sets))} × ${R.esc(String(x.reps))}</div>${R.hasDemo(x.name) ? R.demoBtn(x.name) : ''}</div>`).join('')}</div>
+        <div class="list">${d.items.map((x) => `<div class="item"><div class="grow"><div class="name" style="white-space:normal">${R.esc(x.name)}</div><div class="sub">Rest ${R.esc(x.rest || '—')}${x.last ? ` · Last: ${R.esc(R.fmtKg(x.last.kg))} × ${R.esc(x.last.reps.join(', '))}` : ''}</div>${adviceHtml(x)}</div><div class="num" style="font-weight:700;white-space:nowrap;text-align:right">${R.esc(String(x.sets))} × ${R.esc(String(x.reps))}${planKg(x) ? `<div class="kg-chip">${R.esc(R.fmtKg(planKg(x)))}</div>` : ''}</div>${R.hasDemo(x.name) ? R.demoBtn(x.name) : ''}</div>`).join('')}</div>
         ${d.finisher ? `<div class="small" style="margin-top:10px">🏃 ${R.esc(d.finisher)}</div>` : ''}
         ${d.stretch ? `<div class="small muted" style="margin-top:6px">🧘 ${R.esc(d.stretch)}</div>` : ''}
       </div>`).join('');
@@ -199,6 +199,18 @@
     else go();
   };
 
+  // What to do next time, from the last logged session of this exercise.
+  function adviceHtml(x) {
+    if (!x.last || !x.advice) return '';
+    const top = (String(x.reps).match(/\d+/g) || []).pop();
+    if (x.advice === 'up') return `<div class="kg-advice up">↑ You hit every rep. Add 2.5 kg: use ${R.esc(R.fmtKg(x.next))}</div>`;
+    if (x.advice === 'down') return `<div class="kg-advice down">↓ Too heavy for ${R.esc(String(x.reps))} reps. Drop to ${R.esc(R.fmtKg(x.next))}</div>`;
+    return `<div class="kg-advice stay">→ Stay at ${R.esc(R.fmtKg(x.next))}${top ? ` until you get ${R.esc(top)} reps on every set` : ''}, then add weight</div>`;
+  }
+
+  // Weight to use for a plan exercise (kg): the suggested next weight, else the last one set.
+  function planKg(x) { const v = +(x.next || x.kg || 0); return v > 0 ? v : 0; }
+
   // Start a day: opens the workout log with the exercises filled in.
   A.progStart = (el) => {
     const i = +el.dataset.i;
@@ -208,7 +220,7 @@
       type: 'workout', date: R.ui.date, idx: null, programDay: i,
       w: {
         type: 'Gym', duration: '', cal: '', notes: d.name,
-        exercises: d.items.map((x) => ({ name: x.name, sets: Array.from({ length: Math.max(1, Math.min(10, +x.sets || 3)) }, () => ({ reps: firstNum(x.reps), weight: '' })) })),
+        exercises: d.items.map((x) => ({ name: x.name, sets: Array.from({ length: Math.max(1, Math.min(10, +x.sets || 3)) }, () => ({ reps: firstNum(x.reps), weight: planKg(x) || '' })) })),
       },
     });
   };
@@ -219,22 +231,26 @@
     R.openSheet({ type: 'progDay', i, d: JSON.parse(JSON.stringify(R.state.program.week[i])) });
   };
   R.sheets.progDay = (s) => {
+    if (s.pick) return R.exPickerHtml(s);
     const d = s.d;
     return `${R.sheetHead('Edit day', 'Change exercises, sets, reps and rest')}
       <div class="field"><label>Day name</label><input type="text" value="${R.esc(d.name)}" data-change="pdField" data-f="name" /></div>
       <div class="stack" style="margin-top:12px;gap:10px">${d.items.map((x, j) => `<div class="ex">
-          <div class="row"><input type="text" value="${R.esc(x.name)}" aria-label="Exercise name" data-change="pdItem" data-j="${j}" data-f="name" /><button class="btn sm ghost" data-act="pdRemove" data-j="${j}" aria-label="Remove exercise">✕</button></div>
+          <div class="row"><input type="text" value="${R.esc(x.name)}" aria-label="Exercise name" data-change="pdItem" data-j="${j}" data-f="name" /><button class="btn sm ghost" data-act="exSwap" data-j="${j}" aria-label="Swap for another exercise">⇄ Swap</button><button class="btn sm ghost" data-act="pdRemove" data-j="${j}" aria-label="Remove exercise">✕</button></div>
           <div class="form-grid three" style="margin-top:8px">
             <div class="field"><label>Sets</label><input type="number" inputmode="numeric" min="1" max="10" value="${R.esc(String(x.sets))}" data-change="pdItem" data-j="${j}" data-f="sets" /></div>
             <div class="field"><label>Reps</label><input type="text" value="${R.esc(String(x.reps))}" data-change="pdItem" data-j="${j}" data-f="reps" /></div>
-            <div class="field"><label>Rest</label><input type="text" value="${R.esc(x.rest || '')}" data-change="pdItem" data-j="${j}" data-f="rest" /></div>
+            <div class="field"><label>Weight (kg)</label><input type="number" inputmode="decimal" min="0" step="0.5" placeholder="—" value="${planKg(x) || ''}" data-change="pdItem" data-j="${j}" data-f="kg" /></div>
           </div>
+          <div class="kg-adjust"><span class="tiny muted">Too heavy or too light?</span><button class="btn sm ghost" data-act="pdKgStep" data-j="${j}" data-d="-2.5" aria-label="Lower by 2.5 kg">−2.5 kg</button><button class="btn sm ghost" data-act="pdKgStep" data-j="${j}" data-d="2.5" aria-label="Raise by 2.5 kg">+2.5 kg</button></div>
+          <div class="field" style="margin-top:8px"><label>Rest</label><input type="text" value="${R.esc(x.rest || '')}" data-change="pdItem" data-j="${j}" data-f="rest" /></div>
+          ${x.last ? `<div class="tiny muted" style="margin-top:6px">Last time: ${R.esc(R.fmtKg(x.last.kg))} × ${R.esc(x.last.reps.join(', '))}</div>${adviceHtml(x)}` : ''}
           <div class="row" style="gap:6px;margin-top:6px">
             <button class="btn sm ghost" data-act="pdMove" data-j="${j}" data-d="-1" ${j === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
             <button class="btn sm ghost" data-act="pdMove" data-j="${j}" data-d="1" ${j === d.items.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
           </div>
         </div>`).join('')}</div>
-      <button class="btn block" style="margin-top:10px" data-act="pdAdd">+ Add exercise</button>
+      <button class="btn block exp-open" style="margin-top:10px" data-act="exPickAdd">🔍 Search & add exercise</button>
       <div class="field" style="margin-top:12px"><label>Cardio / finisher</label><input type="text" value="${R.esc(d.finisher || '')}" data-change="pdField" data-f="finisher" placeholder="optional" /></div>
       <div class="field" style="margin-top:10px"><label>Stretch / cool-down</label><input type="text" value="${R.esc(d.stretch || '')}" data-change="pdField" data-f="stretch" placeholder="optional" /></div>
       <div class="row" style="margin-top:16px"><span class="spacer"></span><button class="btn ghost" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="pdSave">Save day</button></div>`;
@@ -242,7 +258,24 @@
   A.pdField = (el) => { R.ui.sheet.d[el.dataset.f] = el.value; };
   A.pdItem = (el) => {
     const x = R.ui.sheet.d.items[+el.dataset.j];
-    x[el.dataset.f] = el.dataset.f === 'sets' ? Math.max(1, Math.min(10, parseInt(el.value, 10) || 1)) : el.value;
+    const f = el.dataset.f;
+    if (f === 'kg') {
+      const v = parseFloat(el.value);
+      x.kg = isFinite(v) && v > 0 ? Math.round(Math.min(v, 1000) * 10) / 10 : '';
+      x.next = x.kg; // typed by hand: that is the target now
+      x.advice = null;
+      return;
+    }
+    x[f] = f === 'sets' ? Math.max(1, Math.min(10, parseInt(el.value, 10) || 1)) : el.value;
+  };
+  // Quick weight change for a plan exercise (never below 0).
+  A.pdKgStep = (el) => {
+    const x = R.ui.sheet.d.items[+el.dataset.j];
+    const v = Math.max(0, Math.round((planKg(x) + +el.dataset.d) * 10) / 10);
+    x.kg = v || '';
+    x.next = x.kg;
+    x.advice = null;
+    R.renderSheet();
   };
   A.pdRemove = (el) => { R.ui.sheet.d.items.splice(+el.dataset.j, 1); R.renderSheet(); };
   A.pdAdd = () => { R.ui.sheet.d.items.push({ name: 'New exercise', sets: 3, reps: '10', rest: '60 sec' }); R.renderSheet(); };

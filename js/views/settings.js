@@ -189,12 +189,11 @@
 
       <div class="card">
         <div class="card-head"><h3>🔔 Notifications & reminders</h3></div>
-        ${cloudOn ? `<div class="toggle"><div><b>Phone notifications</b><div class="small muted">Water reminders and a check-in if you've been away for 3 days, even when the app is closed.</div></div>
+        ${cloudOn ? `<div class="toggle"><div><b>Phone notifications</b><div class="small muted">Your water, meal and streak reminders below come to your phone, even when Recomp is closed.</div></div>
           <label class="switch"><input type="checkbox" id="pushToggle" data-change="togglePush"/><span></span></label></div>
-        <div class="toggle"><div><b>Water reminders on my phone</b><div class="small muted">Every 2 hours from 9am to 9pm, until you reach your water goal.</div></div>
-          <label class="switch"><input type="checkbox" id="waterPushToggle" data-change="toggleWaterPush" ${R.cloud.profile && R.cloud.profile.water_push ? 'checked' : ''}/><span></span></label></div>
+        <div id="pushTestRow" class="row wrap" style="gap:8px;margin:2px 0 6px;display:none"><button class="btn sm" data-act="pushTest">🔔 Send a test notification</button><span class="tiny muted">It should arrive in a few seconds.</span></div>
         <div class="divider"></div>` : ''}
-        <div class="toggle"><div><b>Water reminders in the app</b><div class="small muted">Every <input type="number" min="15" step="15" value="${rem.waterEvery}" style="width:76px;padding:4px 8px;display:inline-block" data-change="waterEvery" aria-label="Minutes between water reminders"/> min, 8am–10pm</div></div>
+        <div class="toggle"><div><b>Water reminders</b><div class="small muted">Every <input type="number" min="15" step="15" value="${rem.waterEvery}" style="width:76px;padding:4px 8px;display:inline-block" data-change="waterEvery" aria-label="Minutes between water reminders"/> min, 8am–10pm</div></div>
           <label class="switch"><input type="checkbox" data-change="toggleWaterRem" ${rem.water ? 'checked' : ''}/><span></span></label></div>
         <div class="toggle"><div><b>Meal reminders</b><div class="small muted">At the times below</div></div>
           <label class="switch"><input type="checkbox" data-change="toggleMealRem" ${rem.meals ? 'checked' : ''}/><span></span></label></div>
@@ -202,7 +201,7 @@
           ${rem.mealTimes.map((t, i) => `<div class="row" style="gap:4px"><input type="time" value="${t}" style="width:130px" data-change="mealTime" data-i="${i}" aria-label="Meal reminder time"/><button class="btn sm ghost" data-act="removeMealTime" data-i="${i}" aria-label="Remove">×</button></div>`).join('')}
           <button class="btn sm" data-act="addMealTime">+ Time</button>
         </div>
-        <p class="tiny muted" style="margin-bottom:0">In-app reminders show while the app is open.${cloudOn ? ' Turn on phone notifications to get them when it is closed.' : ''}</p>
+        <p class="tiny muted" style="margin-bottom:0">${cloudOn ? 'With Phone notifications on, these arrive even when the app is closed. You also get an 8 pm warning if your streak is about to end.' : 'Reminders show while the app is open.'}</p>
       </div>
 
       <div class="card">
@@ -269,12 +268,26 @@
   R.afterRenderSettings = async () => {
     const t = document.getElementById('pushToggle');
     if (t && R.cloud && R.cloud.pushEnabled) t.checked = await R.cloud.pushEnabled().catch(() => false);
+    const row = document.getElementById('pushTestRow');
+    if (row && t) row.style.display = t.checked ? '' : 'none';
+  };
+  A.pushTest = async (el) => {
+    el.disabled = true;
+    try { await R.cloud.pushTest(); R.toast('Test sent. Check your notifications 🔔'); }
+    catch (e) { R.toast(e.message, 6000); }
+    setTimeout(() => { el.disabled = false; }, 3000);
   };
   A.togglePush = async (el) => {
     try {
-      if (el.checked) { await R.cloud.enablePush(); R.toast('Phone notifications on'); }
-      else { await R.cloud.disablePush(); R.toast('Phone notifications off'); }
-    } catch (e) { el.checked = !el.checked; R.toast(e.message, 6000); }
+      if (el.checked) {
+        await R.cloud.enablePush();
+        // Nothing to remind about yet? Switch on water reminders so the phone gets something useful.
+        const rem = R.state.settings.reminders;
+        if (!rem.water && !rem.meals) { rem.water = true; R.state.lastWaterAt = Date.now(); R.save(); R.render(); }
+        R.toast('Phone notifications on ✅ Tap "Send a test notification" to check.', 6000);
+      } else { await R.cloud.disablePush(); R.toast('Phone notifications off'); }
+    } catch (e) { el.checked = !el.checked; R.toast(e.message, 8000); }
+    if (R.afterRenderSettings) R.afterRenderSettings();
   };
   A.toggleWaterPush = async (el) => {
     try {

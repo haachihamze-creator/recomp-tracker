@@ -213,8 +213,8 @@
   const fired = {};
   function notify(msg) {
     R.toast(msg, 6000);
-    if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
-      try { new Notification('Recomp', { body: msg }); } catch (e) {}
+    if ('Notification' in window && Notification.permission === 'granted' && document.hidden && navigator.serviceWorker) {
+      navigator.serviceWorker.getRegistration().then((reg) => reg && reg.showNotification('Recomp', { body: msg, icon: 'icons/icon-192.png', tag: 'inapp' })).catch(() => {});
     }
   }
   function tick() {

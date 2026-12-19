@@ -750,3 +750,22 @@ textarea { width: 100%; border: 1px solid var(--border); background: var(--surfa
 .drawer-sig span { font: 600 10px/1 Inter, system-ui, sans-serif; letter-spacing: .3em; text-transform: uppercase; }
 .drawer-sig b { font-family: 'Great Vibes', 'Snell Roundhand', cursive; font-weight: 400; font-size: 30px; line-height: 1; color: var(--yellow); }
 .drawer-sig:hover b, .drawer-sig:focus-visible b { text-shadow: 0 0 14px rgba(255, 214, 10, .45); }
+
+/* Exercise search picker (js/exercises.js) */
+.exp-q { width: 100%; font-size: 16px; padding: 12px 14px; border-radius: 12px; }
+.exp-results { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; max-height: 52vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.exp-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
+.exp-item .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.exp-item:hover, .exp-item:focus-visible { border-color: var(--accent); }
+.exp-item.custom { flex-direction: column; align-items: flex-start; gap: 2px; border-style: dashed; border-color: var(--yellow); background: var(--yellow-soft); }
+.exp-demo { flex: none; font-size: 11px; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 2px 7px; }
+.exp-open { border-color: var(--yellow); }
+
+/* Plan weights (kg) for progressive overload */
+.kg-chip { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--yellow-ink); background: var(--yellow); }
+.kg-advice { margin-top: 4px; font-size: 12px; font-weight: 700; line-height: 1.35; }
+.kg-advice.up { color: var(--accent); }
+.kg-advice.stay { color: var(--muted); }
+.kg-advice.down { color: var(--c-steps); }
+.kg-adjust { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.kg-adjust .tiny { margin-right: auto; }

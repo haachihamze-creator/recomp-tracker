@@ -1,8 +1,9 @@
 // Supabase Edge Function "api" for the Recomp tracker (deploy with the Supabase MCP or CLI).
 // Needs the secret GEMINI_API_KEY. Optional: GEMINI_MODEL, COACH_DAILY_LIMIT, SCAN_DAILY_LIMIT.
-// Actions (POST JSON): coach { goal, messages, context, lang } · scan { image, note, goal, lang, micros } · delete_account { confirm: "DELETE" }
+// Actions (POST JSON): coach { goal, messages, context, lang } · scan { image, note, goal, lang, micros } · push_test · delete_account { confirm: "DELETE" }
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import webpush from 'npm:web-push@3.6.7';
 
 // Only the app's own pages (and the future phone app) may call this API from a browser.
 const ORIGINS = ['https://apexlog-recomp-afc303.netlify.app', 'capacitor://localhost', 'https://localhost', 'http://localhost', 'http://127.0.0.1:5500', 'http://localhost:5500', 'http://localhost:5510', 'http://localhost:5523'];
@@ -290,6 +291,32 @@ Person's data (JSON): ${context}`;
         await refund();
         return json({ error: lastError }, 502);
       }
+    }
+
+    // ---------------- Test notification (to this person's own phones) ----------------
+    if (body.action === 'push_test') {
+      const { data: prof } = await admin.from('profiles').select('push_log').eq('id', user.id).maybeSingle();
+      const lastTest = Date.parse(prof?.push_log?.test ?? '') || 0;
+      if (Date.now() - lastTest < 20000) return json({ error: 'Wait a few seconds before sending another test.' }, 429);
+      await admin.rpc('push_mark', { p_user: user.id, p_key: 'test', p_val: new Date().toISOString() });
+      const { data: subs } = await admin.from('push_subs').select('endpoint,p256dh,auth').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5);
+      if (!subs || !subs.length) return json({ error: "This phone isn't registered for notifications yet. Turn on Phone notifications first." }, 400);
+      const { data: cfg } = await admin.rpc('server_config');
+      if (!cfg?.vapid_private) return json({ error: 'Notifications are not set up on the server yet.' }, 500);
+      webpush.setVapidDetails('https://apexlog-recomp-afc303.netlify.app/', cfg.vapid_public, cfg.vapid_private);
+      const payload = JSON.stringify({ title: 'Recomp notifications work ✅', body: "You'll get your water, meal and streak reminders here.", url: 'https://apexlog-recomp-afc303.netlify.app/', tag: 'test' });
+      let sent = 0;
+      for (const s of subs) {
+        try {
+          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 600 });
+          sent++;
+        } catch (e: any) {
+          if (e && (e.statusCode === 404 || e.statusCode === 410)) await admin.from('push_subs').delete().eq('endpoint', s.endpoint);
+          console.error('push_test: send failed', e && e.statusCode);
+        }
+      }
+      if (!sent) return json({ error: 'Could not reach this phone. Turn Phone notifications off and on again.' }, 502);
+      return json({ ok: true, sent });
     }
 
     // ---------------- Delete account ----------------

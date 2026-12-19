@@ -290,16 +290,34 @@
     const reg = await navigator.serviceWorker.getRegistration();
     return !!(reg && (await reg.pushManager.getSubscription()));
   };
+  const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isStandalone = () => navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   cloud.enablePush = async () => {
-    if (!cloud.pushSupported()) throw new Error(/iPhone|iPad/.test(navigator.userAgent) ? 'On iPhone, first tap Share → Add to Home Screen, then open the app from your home screen to allow notifications.' : 'This browser does not support notifications.');
+    // iPhone only allows notifications for apps opened from the home screen.
+    if (isIOS() && !isStandalone()) throw new Error('On iPhone, open Recomp from your home screen icon (Share → Add to Home Screen), then turn this on there.');
+    if (!cloud.pushSupported()) throw new Error(isIOS() ? 'Your iPhone needs iOS 16.4 or newer for notifications. Update it in Settings → General → Software Update.' : 'This browser does not support notifications.');
+    // Ask for permission first (it must come straight from the tap).
     const perm = await Notification.requestPermission();
-    if (perm !== 'granted') throw new Error('Notifications are blocked. Allow them in your browser settings.');
-    const reg = await navigator.serviceWorker.ready;
-    const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(C.vapidPublicKey) }));
+    if (perm !== 'granted') throw new Error(isIOS() ? 'Notifications are blocked. Open iPhone Settings → Notifications → Recomp, turn on Allow Notifications, then try again.' : 'Notifications are blocked. Allow them in your browser settings, then try again.');
+    let reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) reg = await navigator.serviceWorker.register('sw.js');
+    reg = await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise((_, rej) => setTimeout(() => rej(new Error('Notifications could not start. Close Recomp completely, open it again, and try once more.')), 12000)),
+    ]);
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(C.vapidPublicKey) }); }
+      catch (e) { throw new Error('Your phone refused notifications (' + ((e && e.name) || 'error') + '). Close Recomp, open it again, and try once more.'); }
+    }
     const j = sub.toJSON();
     const { error } = await sb.from('push_subs').upsert({ endpoint: j.endpoint, user_id: cloud.user.id, p256dh: j.keys.p256dh, auth: j.keys.auth });
     if (error) throw fail(error);
+    // Make sure the server knows this person's time zone and language for reminder times and text.
+    await cloud.touchSeen(false, true);
+    flushNow(); // send the latest reminder settings
   };
+  cloud.pushTest = () => callApi({ action: 'push_test' });
   cloud.disablePush = async () => {
     const reg = await navigator.serviceWorker.getRegistration();
     const sub = reg && (await reg.pushManager.getSubscription());
