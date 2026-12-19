@@ -55,7 +55,9 @@
     return { needsConfirm: !data.session };
   };
   cloud.signInOAuth = async (provider) => {
-    const { error } = await sb.auth.signInWithOAuth({ provider, options: { redirectTo: redirectTo() } });
+    // Google: always show the account picker so people can choose which Gmail to use.
+    const queryParams = provider === 'google' ? { prompt: 'select_account' } : undefined;
+    const { error } = await sb.auth.signInWithOAuth({ provider, options: { redirectTo: redirectTo(), queryParams } });
     if (error) throw fail(error);
   };
   cloud.sendReset = async (email) => {
