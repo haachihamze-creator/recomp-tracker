@@ -713,3 +713,8 @@ textarea { width: 100%; border: 1px solid var(--border); background: var(--surfa
 [dir="rtl"] .comp-rank { text-align: left; }
 [dir="rtl"] body { font-family: "Noto Sans Arabic", "Segoe UI", Tahoma, Inter, system-ui, sans-serif; }
 [dir="rtl"] .num { direction: ltr; unicode-bidi: isolate; }
+
+/* Scanner: per-food portion chips and follow-up questions */
+.chips.mini { gap: 6px; padding-left: 28px; }
+.chips.mini .chip { padding: 4px 10px; font-size: 12px; min-height: 30px; }
+.scan-q { border-color: var(--yellow); background: var(--yellow-soft); }
