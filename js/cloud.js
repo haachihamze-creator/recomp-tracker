@@ -189,6 +189,7 @@
   // Load (or create) this person's data after sign-in.
   async function onSignedIn(user) {
     cloud.user = user;
+    if (R.signatureAfterSignIn) R.signatureAfterSignIn(); // "made by" signature, if they opened the app signed out
     R.KEY = 'recomp.c.' + user.id;
     cloud.loadFailed = false;
     readBase();

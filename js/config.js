@@ -15,6 +15,8 @@ window.R.CONFIG = {
 
   // Shown in the Privacy Policy and Terms.
   appName: 'Recomp',
+  // Your name, hand-written on the opening screen of the app (leave empty to turn it off).
+  creatorName: 'Hamse',
   ownerName: '',              // your name or business name
   contactEmail: '',           // where users can reach you about their data
   jurisdiction: '',           // e.g. 'the State of Texas, USA'

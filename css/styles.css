@@ -718,3 +718,35 @@ textarea { width: 100%; border: 1px solid var(--border); background: var(--surfa
 .chips.mini { gap: 6px; padding-left: 28px; }
 .chips.mini .chip { padding: 4px 10px; font-size: 12px; min-height: 30px; }
 .scan-q { border-color: var(--yellow); background: var(--yellow-soft); }
+
+/* Creator signature splash (js/splash.js) */
+.sig-splash { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; background: var(--bg); transition: opacity .5s ease, transform .5s ease; cursor: pointer; }
+.sig-splash.out { opacity: 0; transform: scale(1.04); pointer-events: none; }
+.sig-inner { text-align: center; padding: 0 24px; }
+.sig-by { font: 600 11px/1 Inter, system-ui, sans-serif; letter-spacing: .42em; text-transform: uppercase; color: var(--muted); opacity: 0; transform: translateY(6px); }
+.sig-name { position: relative; display: inline-block; margin-top: 10px; padding: 0 .18em; font-family: 'Great Vibes', 'Snell Roundhand', cursive; font-size: clamp(54px, 15vw, 104px); line-height: 1.15; color: var(--yellow); }
+.sig-text { display: inline-block; clip-path: inset(-20% 100% -20% 0); text-shadow: 0 0 28px rgba(255, 214, 10, .35); }
+.sig-pen { position: absolute; top: 55%; left: 0; width: 7px; height: 7px; margin: -3px 0 0 -3px; border-radius: 50%; background: #fff6c2; box-shadow: 0 0 14px 5px var(--yellow); opacity: 0; }
+.sig-swoosh { display: block; width: min(72vw, 330px); height: 30px; margin: -8px auto 0; overflow: visible; }
+.sig-swoosh path { fill: none; stroke: var(--yellow); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 330; stroke-dashoffset: 330; }
+.sig-splash.go .sig-by { animation: sigFade .5s ease forwards; }
+.sig-splash.go .sig-text { animation: sigWrite 1.35s cubic-bezier(.55, .1, .35, 1) .2s forwards; }
+.sig-splash.go .sig-pen { animation: sigPen 1.35s cubic-bezier(.55, .1, .35, 1) .2s forwards; }
+.sig-splash.go .sig-swoosh path { animation: sigDraw .55s ease-out 1.45s forwards; }
+@keyframes sigFade { to { opacity: 1; transform: none; } }
+@keyframes sigWrite { to { clip-path: inset(-20% -5% -20% 0); } }
+@keyframes sigPen {
+  0% { left: 0; top: 60%; opacity: 1; }
+  20% { top: 30%; } 40% { top: 68%; } 60% { top: 34%; } 80% { top: 62%; opacity: 1; }
+  100% { left: 100%; top: 45%; opacity: 0; }
+}
+@keyframes sigDraw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .sig-splash.go * { animation-duration: .01s !important; animation-delay: 0s !important; }
+  .sig-pen { display: none; }
+}
+/* Small signature at the bottom of the ☰ menu (tap to replay the splash) */
+.drawer-sig { display: flex; align-items: baseline; justify-content: center; gap: 8px; width: 100%; margin-top: 10px; padding: 10px 0 4px; background: none; border: 0; border-top: 1px solid var(--border); cursor: pointer; color: var(--muted); }
+.drawer-sig span { font: 600 10px/1 Inter, system-ui, sans-serif; letter-spacing: .3em; text-transform: uppercase; }
+.drawer-sig b { font-family: 'Great Vibes', 'Snell Roundhand', cursive; font-weight: 400; font-size: 30px; line-height: 1; color: var(--yellow); }
+.drawer-sig:hover b, .drawer-sig:focus-visible b { text-shadow: 0 0 14px rgba(255, 214, 10, .45); }

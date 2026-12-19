@@ -76,6 +76,7 @@
       </nav>
       <div class="drawer-foot">
         <button class="drawer-item" data-act="logout"><span class="di-ic">🚪</span>Log out</button>
+        ${R.creatorName ? `<button class="drawer-sig" data-act="showSignature" data-noi18n aria-label="Made by ${R.esc(R.creatorName)}"><span>made by</span><b>${R.esc(R.creatorName)}</b></button>` : ''}
       </div>`;
   }
   R.openDrawer = function () {
@@ -94,6 +95,7 @@
   };
   A.openDrawer = () => R.openDrawer();
   A.closeDrawer = () => R.closeDrawer();
+  A.showSignature = () => { R.closeDrawer(); if (R.showSignature) R.showSignature(); };
   A.drawerGo = (el) => {
     R.closeDrawer();
     if (el.dataset.v === 'scan') { R.openScanner(null); return; }
