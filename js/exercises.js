@@ -100,7 +100,7 @@
     const custom = q && !exact ? `<button class="exp-item custom" data-act="expChoose" data-name="${R.esc(q.slice(0, 60))}"><b>+ Add “${R.esc(q.slice(0, 60))}”</b><span class="tiny muted">as your own exercise</span></button>` : '';
     const rows = list.slice(0, 80).map((e) => `<button class="exp-item" data-act="expChoose" data-name="${R.esc(e.name)}">
         <span class="grow"><b>${R.esc(e.name)}</b><span class="tiny muted">${e.mine ? 'Used before' : R.esc(e.muscle) + ' · ' + e.where.split('').map((c) => WHERE[c]).join(', ')}</span></span>
-        ${R.hasDemo && R.hasDemo(e.name) ? '<span class="exp-demo" title="Has a demo">▶</span>' : ''}
+        ${R.hasPictureDemo && R.hasPictureDemo(e.name) ? '<span class="exp-demo" title="Has a demo">▶</span>' : ''}
       </button>`).join('');
     const more = list.length > 80 ? `<div class="tiny muted" style="padding:8px 4px">Showing 80 of ${list.length}. Type to narrow it down.</div>` : '';
     return custom + (rows || (custom ? '' : '<div class="small muted" style="padding:12px 4px">No exercises match. Try another word.</div>')) + more;

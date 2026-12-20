@@ -86,12 +86,14 @@
     d.classList.add('open');
     d.setAttribute('aria-hidden', 'false');
     document.getElementById('drawerBackdrop').classList.add('open');
+    R.lockScroll('drawer');
   };
   R.closeDrawer = function () {
     const d = document.getElementById('drawer');
     d.classList.remove('open');
     d.setAttribute('aria-hidden', 'true');
     document.getElementById('drawerBackdrop').classList.remove('open');
+    R.unlockScroll('drawer');
   };
   A.openDrawer = () => R.openDrawer();
   A.closeDrawer = () => R.closeDrawer();
@@ -153,14 +155,32 @@
     R.i18nApply && R.i18nApply(document.body);
   };
 
+  const tabScroll = {};
+  // Offline pill: everything still works and is saved on the phone; it syncs when the connection returns.
+  function netState() {
+    const off = navigator.onLine === false;
+    document.body.classList.toggle('is-offline', off);
+    let pill = document.getElementById('offlinePill');
+    if (off && !pill) {
+      pill = document.createElement('div'); pill.id = 'offlinePill'; pill.className = 'offline-pill'; pill.setAttribute('role', 'status');
+      pill.textContent = "⚠️ Offline: you can keep logging. It's saved on this phone and syncs when you're back.";
+      document.body.appendChild(pill);
+    } else if (!off && pill) { pill.remove(); if (R.state) R.toast('Back online ✓'); }
+  }
+  window.addEventListener('online', netState);
+  window.addEventListener('offline', netState);
+  setTimeout(netState, 0);
+
   R.setTab = function (tab) {
+    if (R.ui.tab) tabScroll[R.ui.tab] = R.pageScrollY();
+    const same = R.ui.tab === tab;
     R.ui.tab = tab;
     R.ui.profDraft = null;
     R.ui.progEditing = false;
     R.ui.progDraft = null;
     try { sessionStorage.setItem('recomp.tab', tab); } catch (e) {}
     R.render();
-    window.scrollTo({ top: 0 });
+    R.scrollToY(same ? 0 : tabScroll[tab] || 0); // tapping the page you're on goes back to the top
   };
 
   A.retryCloudLoad = async (el) => {

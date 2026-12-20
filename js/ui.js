@@ -39,6 +39,34 @@
     setTimeout(() => el.remove(), ms || 2600);
   };
 
+  // ---------- Background scroll lock ----------
+  // While a sheet or the menu is open, the page underneath must not move (iPhone ignores overflow:hidden on body,
+  // so the page is pinned in place) and it comes back at exactly the same spot when the overlay closes.
+  const locks = new Set();
+  let savedY = 0;
+  R.lockScroll = function (key) {
+    if (locks.has(key)) return;
+    if (!locks.size) {
+      savedY = window.scrollY || 0;
+      const b = document.body.style;
+      b.position = 'fixed'; b.top = -savedY + 'px'; b.left = '0'; b.right = '0'; b.width = '100%';
+      document.body.classList.add('scroll-locked');
+    }
+    locks.add(key);
+  };
+  R.unlockScroll = function (key) {
+    if (!locks.delete(key) || locks.size) return;
+    const b = document.body.style;
+    b.position = ''; b.top = ''; b.left = ''; b.right = ''; b.width = '';
+    document.body.classList.remove('scroll-locked');
+    window.scrollTo(0, savedY);
+  };
+  // Scroll the page, even while it's pinned under an overlay (applied when the overlay closes).
+  R.scrollToY = function (y) {
+    if (locks.size) { savedY = y; document.body.style.top = -y + 'px'; } else window.scrollTo(0, y);
+  };
+  R.pageScrollY = () => (locks.size ? savedY : window.scrollY || 0);
+
   // ---------- Sheet (modal) ----------
   R.openSheet = function (state) {
     const prev = R.ui.sheet;
@@ -47,6 +75,8 @@
     R.renderSheet();
     document.getElementById('sheet').classList.add('open');
     document.getElementById('sheetBackdrop').classList.add('open');
+    if (!prev) document.getElementById('sheet').scrollTop = 0;
+    R.lockScroll('sheet');
     const f = document.querySelector('#sheet [autofocus]');
     if (f && window.innerWidth > 760) setTimeout(() => f.focus(), 60);
   };
@@ -68,6 +98,7 @@
     R.ui.sheet = null;
     document.getElementById('sheet').classList.remove('open');
     document.getElementById('sheetBackdrop').classList.remove('open');
+    R.unlockScroll('sheet');
   };
   R.sheets = {};
   R.sheetHead = (title, sub) =>

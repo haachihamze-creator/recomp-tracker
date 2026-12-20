@@ -46,6 +46,7 @@
     const prod = isToday ? R.productivity(7) : null;
     return `${ann.map((a) => `<div class="card announce" data-noi18n><div class="row between"><b>📣 ${R.esc(a.title)}</b><button class="icon-btn sm" data-act="dismissAnn" data-id="${a.id}" aria-label="Dismiss">✕</button></div><p class="small" style="margin:6px 0 0">${R.esc(a.body)}</p></div>`).join('')}
     ${isToday && !st.doneToday && st.active > 0 ? `<div class="card streak-risk"><b>🔥 Keep your ${st.active}-day streak</b><span class="small">Track anything today: a meal, a glass of water or your weight.</span></div>` : ''}
+    ${isToday ? R.quoteCardHtml() : ''}
     ${isToday ? '<div id="pushNudge"></div>' : ''}
     ${isToday ? R.coachCardHtml() : ''}
     <div class="card">

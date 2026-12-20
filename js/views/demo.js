@@ -41,6 +41,20 @@
     'bear crawl': ['Spider_Crawl', true], 'skater jumps': ['Lateral_Bound', true], 'agility ladder drills': ['Fast_Skipping', true],
     '5-10-5 cone shuttle': ['Single-Cone_Sprint_Drill', true], 'sprint intervals (60 m)': ['Wind_Sprints'],
     'copenhagen plank': ['Side_Bridge', true], "world's greatest stretch": ['Worlds_Greatest_Stretch'],
+    // Exercise library (js/exercises.js): checked by hand where the automatic match was wrong or missing.
+    'low-to-high cable fly': ['Low_Cable_Crossover'], 'pec deck': ['Butterfly'], 'reverse pec deck': ['Reverse_Machine_Flyes'],
+    'diamond push-up': ['Push-Ups_-_Close_Triceps_Position'], 'pendlay row': ['Bent_Over_Barbell_Row', true],
+    'machine row': ['Leverage_Iso_Row'], 'band row': ['Seated_Cable_Rows', true], 'band pulldown': ['Underhand_Cable_Pulldowns', true],
+    'superman hold': ['Superman'], 'landmine press': ['Landmine_Linear_Jammer', true], 'band chest press': ['Cable_Chest_Press', true],
+    'band curl': ['Close-Grip_EZ-Bar_Curl_with_Band', true], 'step-up': ['Dumbbell_Step_Ups'], 'nordic curl': ['Natural_Glute_Ham_Raise'],
+    'hip abduction machine': ['Thigh_Abductor'], 'donkey kick': ['Glute_Kickback', true], 'fire hydrant': ['Hip_Circles_prone', true],
+    'bicycle crunch': ['Air_Bike'], 'leg raise': ['Flat_Bench_Lying_Leg_Raise'], 'hanging knee raise': ['Knee_Hip_Raise_On_Parallel_Bars', true],
+    'ab wheel rollout': ['Ab_Roller'], 'woodchopper': ['Standing_Cable_Wood_Chop'], 'v-up': ['Jackknife_Sit-Up'],
+    'jumping jacks': ['Star_Jump', true], 'high knees': ['Fast_Skipping', true], 'treadmill run': ['Running_Treadmill'],
+    'incline treadmill walk': ['Walking_Treadmill'], 'brisk walk': ['Walking_Treadmill', true], 'stationary bike': ['Bicycling_Stationary'],
+    'stair climber': ['Stairmaster'], 'battle ropes': ['Battling_Ropes'], 'doorway chest stretch': ['Dynamic_Chest_Stretch', true],
+    'cat-cow': ['Cat_Stretch'], 'thoracic rotation': ['Spinal_Stretch', true], 'foam rolling': ['Quadriceps-SMR'],
+    'machine lateral raise': ['Seated_Side_Lateral_Raise', true], 'band face pull': ['Face_Pull', true], 'sumo goblet squat': ['Goblet_Squat', true],
   };
   // Moves with no photos anywhere: a drawn, looping animation.
   const SVG_ANIM = {
@@ -72,17 +86,37 @@
     'burpees': ['From standing, squat down and put your hands on the floor.', 'Jump your feet back into a plank, then jump them back to your hands.', 'Explode up into a jump with arms overhead.'],
     'mountain climbers': ['Start in a high plank, shoulders over your hands.', 'Drive one knee toward your chest, then switch legs quickly like running.', 'Keep your hips level and your core tight.'],
     'jump rope': ['Hold the handles at hip height, elbows close to your sides.', 'Turn the rope with your wrists and jump just high enough to clear it.', 'Land softly on the balls of your feet.'],
+    'hollow hold': ['Lie on your back and press your lower back into the floor.', 'Lift your shoulders and legs a few centimetres off the floor, arms reaching past your head.', 'Hold the banana shape while breathing. Bend your knees to make it easier.'],
+    'wall sit': ['Lean your back flat against a wall and slide down until your knees are bent about 90°.', 'Keep your knees over your ankles and your weight in your heels.', 'Hold and breathe. Stand up slowly when the time is up.'],
+    'lateral lunge': ['Stand with feet together, then take a big step out to the side.', 'Bend that knee and sit your hips back, keeping the other leg straight and both feet flat.', 'Push off the bent leg to come back to the middle. Switch sides.'],
+    '90/90 hip switch': ['Sit with both knees bent at 90°, one leg in front of you and one to the side.', 'Keep your chest tall and rotate both knees over to the other side.', 'Move slowly, using your hands for support at first.'],
   };
 
   const norm = (s) => String(s || '').trim().toLowerCase().replace(/[‘’]/g, "'");
+  // Index of every pictured exercise in the open library, for exercises we haven't mapped by hand
+  // (including ones people type themselves). Small file, loaded once and kept offline by the service worker.
+  let INDEX = null;
+  R.loadDemoIndex = function () {
+    if (INDEX || R._demoIdxLoading) return;
+    R._demoIdxLoading = true;
+    fetch('data/exercise-index.json?v=1').then((r) => (r.ok ? r.json() : null)).then((d) => { if (Array.isArray(d)) INDEX = d; })
+      .catch(() => {}).finally(() => { R._demoIdxLoading = false; });
+  };
+  const matched = {};
   R.demoInfo = function (name) {
     const n = norm(name);
-    const m = MAP[n];
+    let m = MAP[n];
+    if (!m && n && INDEX && R.exMatch) {
+      if (!(n in matched)) { const hit = R.exMatch.match(n, INDEX); matched[n] = hit ? [hit.id, hit.score < 0.97] : null; }
+      m = matched[n];
+    }
     const cueKey = Object.keys(CUES).find((k) => norm(k) === n);
     const svg = SVG_ANIM[n] || null;
     return { id: m ? m[0] : null, similar: !!(m && m[1]), cues: cueKey ? CUES[cueKey] : null, svg, any: !!(m || cueKey || svg) };
   };
-  R.hasDemo = (name) => R.demoInfo(name).any;
+  R.hasDemo = (name) => !!norm(name);
+  R.hasPictureDemo = (name) => R.demoInfo(name).any;
+  if (typeof window !== 'undefined') setTimeout(() => R.loadDemoIndex(), 1500);
   R.demoBtn = (name) => `<button class="btn sm ghost demo-btn" data-act="openDemo" data-name="${R.esc(name)}" aria-label="Watch how to do ${R.esc(name)}">▶ Demo</button>`;
 
   // Picture failed to load: show the text note instead (no inline handlers, so a strict CSP works).
@@ -123,7 +157,7 @@
     } else if (info.svg) {
       media = `<div class="demo-svg">${info.svg}</div>`;
     } else {
-      media = `<div class="demo-anim noimg" style="min-height:90px"><div class="demo-noimg small muted" style="display:block">No pictures for this one. Follow the steps below.</div></div>`;
+      media = `<div class="demo-anim noimg" style="min-height:90px"><div class="demo-noimg small muted" style="display:block">No pictures for this one yet. Tap <b>Watch videos</b> below to see it done.</div></div>`;
     }
     const steps = info.cues || (details && Array.isArray(details.instructions) && details.instructions.length ? details.instructions : null);
     const muscles = details && details.primaryMuscles && details.primaryMuscles.length ? details.primaryMuscles.join(', ') : '';
@@ -132,7 +166,8 @@
       <div class="label" style="margin-top:14px">How to do it</div>
       ${steps ? `<ol class="demo-steps">${steps.map((x) => `<li>${R.esc(x)}</li>`).join('')}</ol>`
         : info.id && !s.failed ? '<div class="small muted" style="margin-top:6px">Loading steps…</div>'
-        : '<div class="small muted" style="margin-top:6px">Steps unavailable right now.</div>'}
+        : info.id ? '<div class="small muted" style="margin-top:6px">Steps couldn\'t load (no internet?). <button class="btn sm ghost" data-act="openDemo" data-name="' + R.esc(s.name) + '">↻ Try again</button></div>'
+        : '<div class="small muted" style="margin-top:6px">Watch a short video below for the correct form.</div>'}
       <div class="tip" style="margin-top:12px"><span>🛡️</span><span>Use a weight you can control for every rep. Stop if you feel sharp pain.</span></div>
       <a class="btn block" style="margin-top:12px" href="${yt}" target="_blank" rel="noopener noreferrer">▶ Watch videos on YouTube ↗</a>
       ${info.id ? '<p class="tiny muted" style="margin:10px 0 0">Pictures and steps: free-exercise-db (open source).</p>' : ''}`;

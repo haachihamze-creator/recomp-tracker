@@ -450,7 +450,7 @@
     R.ui.profDraft = null;
     R.applyTheme();
     R.render();
-    window.scrollTo({ top: 0 });
+    R.scrollToY(0);
   };
   A.changePw = () => R.openSheet({ type: R.cloud && R.cloud.user ? 'changePwCloud' : 'changePw' });
   R.sheets.changePwCloud = () => `${R.sheetHead('Set a new password')}

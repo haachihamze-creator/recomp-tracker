@@ -197,10 +197,14 @@
     try { local = JSON.parse(localStorage.getItem(R.KEY) || 'null'); } catch (e) {}
     let remote;
     try {
-      remote = await fetchRemote(user.id);
+      // With a copy on this phone, wait at most 8 s; the background sync merges the cloud copy in later.
+      remote = local
+        ? await Promise.race([fetchRemote(user.id), new Promise((_, rej) => setTimeout(() => rej(new Error('slow network')), 8000))])
+        : await fetchRemote(user.id);
       cloud.remoteUnknown = false;
       cloud.status = 'saved';
     } catch (e) {
+      if (local) setTimeout(() => { if (cloud.user === user && cloud.remoteUnknown) queueSave(100); }, 6000);
       remote = undefined;
       cloud.remoteUnknown = true; // never upload until we've seen the cloud copy
       cloud.status = 'offline';

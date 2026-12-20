@@ -106,8 +106,9 @@
     Object.values(R.state.days).forEach((d) => (d.workouts || []).forEach((x) => (x.exercises || []).forEach((e) => e.name && names.add(e.name))));
     const exs = w.exercises.map((ex, ei) => {
       const last = lastSession(ex.name, s.date);
-      return `<div class="ex">
+      return `<div class="ex${ex.done ? ' done' : ''}" data-exi="${ei}">
         <div class="row">
+          <button class="ex-check" data-act="exDone" data-ei="${ei}" aria-pressed="${ex.done ? 'true' : 'false'}" aria-label="Mark ${R.esc(ex.name || 'exercise')} as done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
           <input type="text" list="exNames" placeholder="Exercise (e.g. Bench press)" value="${R.esc(ex.name)}" data-change="exName" data-ei="${ei}" />
           ${R.hasDemo(ex.name) ? R.demoBtn(ex.name) : ''}
           <button class="btn sm ghost" data-act="exSwap" data-j="${ei}" aria-label="Swap for another exercise">⇄</button>
@@ -140,6 +141,7 @@
       </div>
       <div class="row between" style="margin:16px 0 8px"><div class="label">Exercises (optional)</div><button class="btn sm" data-act="exAdd">+ Blank</button></div>
       <button class="btn block exp-open" style="margin-bottom:10px" data-act="exPickAdd">🔍 Search & add exercise</button>
+      ${w.exercises.length ? doneBarHtml(s) : ''}
       <div class="stack">${exs || '<div class="small muted">Add exercises to track sets, reps and weights.</div>'}</div>
       <datalist id="exNames">${[...names].map((n) => `<option value="${R.esc(n)}">`).join('')}</datalist>
       <div class="row" style="margin-top:18px">
@@ -147,6 +149,66 @@
         <span class="spacer"></span>
         <button class="btn primary" data-act="wSave">Save workout</button>
       </div>`;
+  };
+
+  // ---------- Tick exercises off, with undo / redo ----------
+  // History stores the exercise objects themselves, so adding, removing or reordering never breaks undo.
+  function doneBarHtml(s) {
+    const exs = s.w.exercises;
+    const n = exs.filter((e) => e.done).length;
+    const h = s.hist || [], f = s.redo || [];
+    return `<div class="done-bar" id="doneBar">
+        <div class="grow"><div class="small"><b class="num" id="doneCount">${n}</b> of <span class="num">${exs.length}</span> done</div>
+          <div class="done-track"><div class="done-fill" id="doneFill" style="width:${exs.length ? Math.round((n / exs.length) * 100) : 0}%"></div></div></div>
+        <button class="btn sm ghost" data-act="exUndo" id="exUndoBtn" ${h.length ? '' : 'disabled'} aria-label="Undo">↶ Undo</button>
+        <button class="btn sm ghost" data-act="exRedo" id="exRedoBtn" ${f.length ? '' : 'disabled'} aria-label="Redo">↷ Redo</button>
+      </div>`;
+  }
+  // Update only the affected bits of the screen: no re-render, so typing, focus and scroll stay put.
+  function refreshDone(s) {
+    s.w.exercises.forEach((ex, i) => {
+      const box = document.querySelector('.ex[data-exi="' + i + '"]');
+      if (!box) return;
+      box.classList.toggle('done', !!ex.done);
+      const b = box.querySelector('.ex-check');
+      if (b) b.setAttribute('aria-pressed', ex.done ? 'true' : 'false');
+    });
+    const n = s.w.exercises.filter((e) => e.done).length;
+    const c = document.getElementById('doneCount'); if (c) c.textContent = n;
+    const f = document.getElementById('doneFill'); if (f) f.style.width = (s.w.exercises.length ? Math.round((n / s.w.exercises.length) * 100) : 0) + '%';
+    const u = document.getElementById('exUndoBtn'); if (u) u.disabled = !(s.hist && s.hist.length);
+    const r = document.getElementById('exRedoBtn'); if (r) r.disabled = !(s.redo && s.redo.length);
+    if (n && n === s.w.exercises.length && !s._allDoneToast) { s._allDoneToast = true; R.toast('💪 Every exercise done. Save your workout!'); }
+    if (n < s.w.exercises.length) s._allDoneToast = false;
+  }
+  const buzz = () => { try { navigator.vibrate && navigator.vibrate(10); } catch (e) {} };
+  A.exDone = (el) => {
+    const s = R.ui.sheet;
+    const ex = s.w.exercises[+el.dataset.ei];
+    if (!ex) return;
+    ex.done = !ex.done;
+    (s.hist = s.hist || []).push({ ex, to: ex.done });
+    if (s.hist.length > 100) s.hist.shift();
+    s.redo = [];
+    buzz(); refreshDone(s);
+  };
+  A.exUndo = () => {
+    const s = R.ui.sheet;
+    let step;
+    while ((step = (s.hist || []).pop()) && !s.w.exercises.includes(step.ex));
+    if (!step) return refreshDone(s);
+    step.ex.done = !step.to;
+    (s.redo = s.redo || []).push(step);
+    buzz(); refreshDone(s);
+  };
+  A.exRedo = () => {
+    const s = R.ui.sheet;
+    let step;
+    while ((step = (s.redo || []).pop()) && !s.w.exercises.includes(step.ex));
+    if (!step) return refreshDone(s);
+    step.ex.done = step.to;
+    (s.hist = s.hist || []).push(step);
+    buzz(); refreshDone(s);
   };
 
   A.wType = (el) => { R.ui.sheet.w.type = el.dataset.v; R.renderSheet(); };
@@ -205,6 +267,7 @@
     // Weights are typed in kg; store them in lb.
     w.exercises = w.exercises.filter((e) => e.name.trim()).map((e) => ({
       name: e.name.trim(),
+      done: !!e.done,
       sets: e.sets.filter((x) => x.reps !== '' || x.weight !== '').map((x) => ({
         reps: x.reps,
         weight: x.weight === '' ? ''

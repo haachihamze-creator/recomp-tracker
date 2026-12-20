@@ -192,7 +192,7 @@
       R.state.program = R.buildProgram(d.goal, d.days, d.level, d.place);
       R.state.profile.training = { days: d.days, level: d.level, place: d.place };
       R.ui.progEditing = false; R.ui.progDraft = null;
-      R.save(); R.render(); window.scrollTo({ top: 0 });
+      R.save(); R.render(); R.scrollToY(0);
       R.toast('Your ' + R.GOALS[d.goal].label + ' plan is ready');
     };
     if (R.state.program) R.confirmSheet('Rebuild your plan?', 'This replaces your current plan and any edits you made to it.', 'Rebuild', go);

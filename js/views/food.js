@@ -142,12 +142,13 @@
     const onlineBtn = q.length >= 2 && s.tab !== 'mine'
       ? `<button class="btn block online-btn" data-act="foodOnline">🌍 Search packaged & brand foods for “${R.esc(q)}”</button>` : '';
     const online = s.online && s.online.q === q ? onlineHtml(s) : '';
+    const usda = s.tab === 'all' || s.tab === 'fav' ? usdaHtml(s) : '';
     if (!list.length) {
       return (s.tab === 'fav' && !s.q
         ? `<div class="empty">No favorites yet. Tap ★ on any food to pin it here.</div>`
         : s.tab === 'mine' && !s.q
           ? `<div class="empty">You haven't created any foods yet.</div>`
-          : `<div class="empty">No match for “${R.esc(s.q)}” in the built-in list.</div>`) + (online || onlineBtn);
+          : `<div class="empty">No match for “${R.esc(s.q)}” in the built-in list.</div>`) + usda + (online || onlineBtn);
     }
     return list.slice(0, 80).map((f) => {
       const fav = R.state.favorites.includes(f.id);
@@ -156,8 +157,34 @@
         <div class="grow"><div class="name">${R.esc(f.name)}</div><div class="sub">${R.esc(f.portion)} · ${R.fmt(f.base[1])}g protein</div></div>
         <div class="kcal num">${R.fmt(f.base[0])}</div>
       </div>`;
-    }).join('') + (online || onlineBtn);
+    }).join('') + usda + (online || onlineBtn);
   }
+
+  // ---------- USDA database (lab-measured, works offline once loaded) ----------
+  function usdaHtml(s) {
+    const q = s.q.trim();
+    if (q.length < 2) return '';
+    if (!R.foodDB.ready()) {
+      if (!s.usdaLoading && !s.usdaFailed) {
+        s.usdaLoading = true;
+        R.foodDB.load().then(() => { s.usdaLoading = false; }, () => { s.usdaLoading = false; s.usdaFailed = true; })
+          .then(() => { if (R.ui.sheet === s) { const box = document.getElementById('results'); if (box) box.innerHTML = resultsHtml(s); } });
+      }
+      return s.usdaFailed
+        ? `<div class="empty">The USDA database couldn't load. <button class="btn sm" data-act="usdaRetry">↻ Retry</button></div>`
+        : '<div class="empty"><div class="spinner"></div> Loading the USDA food database (first time only)…</div>';
+    }
+    const res = R.foodDB.search(q, 12).filter((r) => r.score >= 0.4);
+    if (!res.length) return '';
+    return `<div class="label" style="margin:12px 0 4px">✓ USDA verified foods <span class="tiny muted" style="text-transform:none;letter-spacing:0">lab-measured, with vitamins & minerals</span></div>` + res.map((r) => {
+      const rec = R.foodDB.get(r.id);
+      return `<div class="item tap" data-act="pickUsda" data-id="${r.id}">
+        <div class="grow"><div class="name" style="white-space:normal">${R.esc(r.name)}</div><div class="sub">per 100 g · ${R.fmt(rec.per100.protein_g || 0, 1)}g protein</div></div>
+        <div class="kcal num">${R.fmt(rec.per100.kcal || 0)}</div></div>`;
+    }).join('');
+  }
+  A.pickUsda = (el) => { const s = R.ui.sheet; R.openUsdaFood(+el.dataset.id, s.target, Object.assign({}, s, { pick: null })); };
+  A.usdaRetry = () => { const s = R.ui.sheet; s.usdaFailed = false; const box = document.getElementById('results'); if (box) box.innerHTML = resultsHtml(s); };
 
   // ---------- Online search (Open Food Facts: millions of real packaged foods) ----------
   R.ui.onlineFoods = R.ui.onlineFoods || {};
