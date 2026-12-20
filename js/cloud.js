@@ -318,6 +318,8 @@
     flushNow(); // send the latest reminder settings
   };
   cloud.pushTest = () => callApi({ action: 'push_test' });
+  cloud.isIOS = isIOS;
+  cloud.isStandalone = isStandalone;
   cloud.disablePush = async () => {
     const reg = await navigator.serviceWorker.getRegistration();
     const sub = reg && (await reg.pushManager.getSubscription());

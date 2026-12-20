@@ -769,3 +769,4 @@ textarea { width: 100%; border: 1px solid var(--border); background: var(--surfa
 .kg-advice.down { color: var(--c-steps); }
 .kg-adjust { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .kg-adjust .tiny { margin-right: auto; }
+.push-nudge { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%), var(--surface); }

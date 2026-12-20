@@ -46,6 +46,7 @@
     const prod = isToday ? R.productivity(7) : null;
     return `${ann.map((a) => `<div class="card announce" data-noi18n><div class="row between"><b>📣 ${R.esc(a.title)}</b><button class="icon-btn sm" data-act="dismissAnn" data-id="${a.id}" aria-label="Dismiss">✕</button></div><p class="small" style="margin:6px 0 0">${R.esc(a.body)}</p></div>`).join('')}
     ${isToday && !st.doneToday && st.active > 0 ? `<div class="card streak-risk"><b>🔥 Keep your ${st.active}-day streak</b><span class="small">Track anything today: a meal, a glass of water or your weight.</span></div>` : ''}
+    ${isToday ? '<div id="pushNudge"></div>' : ''}
     ${isToday ? R.coachCardHtml() : ''}
     <div class="card">
       <div class="hero">
@@ -170,6 +171,52 @@
         <div class="meta"><b class="num">${R.fmtVol(oz)}<span class="muted" style="font-weight:500;font-size:12px"> / ${R.fmtVol(targetOz)}</span></b><span>Water</span></div>
       </div>`;
   }
+
+  // ---------- Suggest turning on phone notifications ----------
+  const NUDGE_SNOOZE = 7 * 864e5; // "Not now" hides it for a week
+  R.afterRenderToday = async () => {
+    const box = document.getElementById('pushNudge');
+    const c = R.cloud;
+    if (!box || !c || !c.user || !c.pushEnabled) return;
+    if (Date.now() - (R.state.pushNudgeAt || 0) < NUDGE_SNOOZE) return;
+    if (await c.pushEnabled().catch(() => false)) return;
+    let body, btn = '';
+    if (c.isIOS && c.isIOS() && !c.isStandalone()) {
+      body = 'On iPhone, notifications only work from the home screen app. In Safari tap <b>Share</b> → <b>Add to Home Screen</b>, then open Recomp from the new icon.';
+    } else if (!c.pushSupported()) {
+      return; // this browser can't do it, nothing useful to suggest
+    } else if (Notification.permission === 'denied') {
+      body = c.isIOS && c.isIOS()
+        ? 'Notifications are blocked. Open iPhone <b>Settings → Notifications → Recomp</b> and turn on Allow Notifications.'
+        : 'Notifications are blocked for Recomp. Allow them in your browser settings to get reminders.';
+    } else {
+      body = 'Get water and meal reminders, plus a heads-up before your streak ends, even when the app is closed.';
+      btn = '<button class="btn primary sm" data-act="pushNudgeOn">🔔 Turn on</button>';
+    }
+    if (!document.body.contains(box)) return;
+    box.innerHTML = `<div class="card push-nudge">
+        <div class="row between" style="align-items:flex-start;gap:8px"><b>🔔 Never miss a reminder</b><button class="icon-btn sm" data-act="pushNudgeLater" aria-label="Dismiss">✕</button></div>
+        <p class="small" style="margin:6px 0 10px">${body}</p>
+        <div class="row" style="gap:8px">${btn}<button class="btn ghost sm" data-act="pushNudgeLater">Not now</button></div>
+      </div>`;
+    R.i18nApply && R.i18nApply(box);
+  };
+  A.pushNudgeOn = async (el) => {
+    el.disabled = true;
+    try {
+      await R.cloud.enablePush();
+      const rem = R.state.settings.reminders;
+      if (!rem.water && !rem.meals) { rem.water = true; R.state.lastWaterAt = Date.now(); }
+      R.save(); R.render();
+      R.toast('Notifications on ✅ Change your reminders in Settings.', 6000);
+    } catch (e) { el.disabled = false; R.toast(e.message, 8000); }
+  };
+  A.pushNudgeLater = () => {
+    R.state.pushNudgeAt = Date.now();
+    R.save();
+    const box = document.getElementById('pushNudge');
+    if (box) box.innerHTML = '';
+  };
 
   A.dismissAnn = (el) => {
     R.state.dismissedAnn = (R.state.dismissedAnn || []).concat(+el.dataset.id).slice(-50);

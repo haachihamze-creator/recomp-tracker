@@ -146,6 +146,7 @@
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
     R.fillPhotos && R.fillPhotos();
     if (R.ui.tab === 'compete' && R.afterRenderCompete) R.afterRenderCompete();
+    if (R.ui.tab === 'today' && R.afterRenderToday) R.afterRenderToday();
     if (R.ui.tab === 'settings' && R.loadBackups) R.loadBackups();
     if (R.ui.tab === 'settings' && R.afterRenderSettings) R.afterRenderSettings();
     if (R.ui.tab === 'admin' && R.afterRenderAdmin) R.afterRenderAdmin();

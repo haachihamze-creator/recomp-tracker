@@ -1,6 +1,6 @@
 // Recomp service worker: phone notifications + works offline.
 // Strategy: always try the network first (so updates show immediately), fall back to the saved copy offline.
-const CACHE = 'recomp-v10';
+const CACHE = 'recomp-v11';
 const CORE = ['./', './index.html', './css/styles.css', './manifest.webmanifest', './icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
