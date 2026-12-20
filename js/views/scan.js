@@ -140,7 +140,7 @@ If there is no food, return "items": [] and explain in "tip".`;
       name: String(f.name || 'Food').slice(0, 70),
       query: String(f.usda_query || f.name || '').slice(0, 120),
       portion: String(f.portion || '').slice(0, 60),
-      grams: Math.max(1, Math.round(num(f.grams) || 100)),
+      grams: Math.min(3000, Math.max(1, Math.round(num(f.grams) || 100))), // a plate, not a truckload
       conf: isFinite(conf) ? Math.max(0, Math.min(1, conf)) : 0.7,
       alts: (Array.isArray(f.alternatives) ? f.alternatives : []).map((a) => String(a).slice(0, 60)).filter(Boolean).slice(0, 3),
       pork: !!f.may_contain_pork,
@@ -680,7 +680,7 @@ If there is no food, return "items": [] and explain in "tip".`;
   A.scanItemMult = (el) => { const s = R.ui.sheet; s.mult[+el.dataset.i] = +el.dataset.v; R.renderSheet(); };
   A.scanGrams = (el) => {
     const s = R.ui.sheet, i = +el.dataset.i, f = s.result.items[i], v = parseFloat(el.value);
-    if (!f || !f.grams || !(v > 0)) return;
+    if (!f || !f.grams || !(v > 0) || v > 3000) { R.toast('Enter 1 to 3,000 g'); el.value = Math.round(f ? f.grams * (s.mult[i] || 1) : 0); return; }
     s.mult[i] = v / f.grams; R.renderSheet();
   };
   // Replace a food with a database entry, keeping the grams.
@@ -733,7 +733,9 @@ If there is no food, return "items": [] and explain in "tip".`;
   A.scanAdd = () => {
     const s = R.ui.sheet;
     const items = s.result.items.map((f, i) => [f, i]).filter(([f, i]) => s.include[i] && f.src !== 'none').map(([f, i]) => ({
-      fid: null, name: f.name, portion: f.grams ? Math.round(f.grams) + ' g' : f.portion, grams: f.grams || undefined, mult: s.scale * ((s.mult && s.mult[i]) || 1), base: f.base.slice(),
+      fid: null, name: f.name, portion: f.grams ? Math.round(f.grams) + ' g' : f.portion, grams: f.grams || undefined,
+      // Portion buttons can multiply twice; never log more than 3 kg of one food.
+      mult: f.grams ? Math.min(s.scale * ((s.mult && s.mult[i]) || 1), 3000 / f.grams) : Math.min(20, s.scale * ((s.mult && s.mult[i]) || 1)), base: f.base.slice(),
       micros: Object.assign({}, f.micros), other: (f.other || []).map((o) => Object.assign({}, o)), scanned: true,
       src: f.src, fdc: f.fdc, dbName: f.dbName, measured: f.measured ? f.measured.slice() : undefined,
     }));

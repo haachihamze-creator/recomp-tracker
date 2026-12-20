@@ -117,6 +117,12 @@
     </div>`;
   R.actions.confirmOk = () => { const s = R.ui.sheet; R.closeSheet(); s.onOk && s.onOk(); };
 
+  // Sensible-limits number reader used by every form: returns null for blank, text, negative or absurd values.
+  R.numIn = function (v, min, max) {
+    const n = typeof v === 'number' ? v : parseFloat(String(v == null ? '' : v).replace(',', '.'));
+    if (!isFinite(n) || n < min || n > max) return null;
+    return n;
+  };
   R.numberSheet = function (title, value, unit, onSave, step) {
     R.openSheet({ type: 'number', title, value, unit, onSave, step });
   };

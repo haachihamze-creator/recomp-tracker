@@ -252,10 +252,15 @@
     d.water = Math.max(0, d.water + +el.dataset.v);
     if (+el.dataset.v > 0) R.state.lastWaterAt = Date.now();
   });
-  A.steps = (el) => edit((d) => { d.steps = Math.max(0, d.steps + +el.dataset.v); });
+  const MAX_STEPS = 100000;
+  A.steps = (el) => edit((d) => { d.steps = Math.min(MAX_STEPS, Math.max(0, d.steps + +el.dataset.v)); });
   A.setSteps = () => {
     const d = R.peekDay(R.ui.date);
-    R.numberSheet('Steps today', d ? d.steps : 0, 'steps', (v) => edit((day) => { day.steps = Math.max(0, Math.round(v)); }), 1);
+    R.numberSheet('Steps today', d ? d.steps : 0, 'steps', (v) => {
+      const n = R.numIn(v, 0, MAX_STEPS);
+      if (n == null) { R.toast('Enter steps between 0 and 100,000'); return; }
+      edit((day) => { day.steps = Math.round(n); });
+    }, 1);
   };
   A.sleepH = (el) => edit((d) => {
     const cur = d.sleep.h == null ? 7 : d.sleep.h;

@@ -214,7 +214,13 @@
   A.wType = (el) => { R.ui.sheet.w.type = el.dataset.v; R.renderSheet(); };
   A.wField = (el) => {
     const f = el.dataset.f;
-    R.ui.sheet.w[f] = f === 'notes' ? el.value : el.value === '' ? '' : +el.value;
+    if (f === 'notes') { R.ui.sheet.w[f] = el.value.slice(0, 300); return; }
+    if (el.value === '') R.ui.sheet.w[f] = '';
+    else {
+      const v = R.numIn(el.value, 0, f === 'duration' ? 600 : 5000);
+      if (v == null) { R.toast(f === 'duration' ? 'Duration must be 0 to 600 minutes' : 'Calories must be 0 to 5,000'); el.value = R.ui.sheet.w[f] == null ? '' : R.ui.sheet.w[f]; return; }
+      R.ui.sheet.w[f] = Math.round(v);
+    }
     if (f === 'duration') {
       const est = R.workoutCalories(Object.assign({}, R.ui.sheet.w, { cal: null }));
       const c = document.getElementById('wCal');
@@ -256,7 +262,19 @@
     R.renderSheet();
   };
   A.setRemove = (el) => { R.ui.sheet.w.exercises[+el.dataset.ei].sets.splice(+el.dataset.si, 1); R.renderSheet(); };
-  A.setVal = (el) => { R.ui.sheet.w.exercises[+el.dataset.ei].sets[+el.dataset.si][el.dataset.f] = el.value === '' ? '' : +el.value; };
+  A.setVal = (el) => {
+    const f = el.dataset.f;
+    const set = R.ui.sheet.w.exercises[+el.dataset.ei].sets[+el.dataset.si];
+    if (el.value === '') { set[f] = ''; return; }
+    const v = f === 'reps' ? R.numIn(el.value, 0, 200) : R.numIn(el.value, 0, 1000);
+    if (v == null) {
+      R.toast(f === 'reps' ? 'Reps must be 0 to 200' : 'Weight must be 0 to 1,000 kg');
+      el.value = set[f] === '' || set[f] == null ? '' : set[f];
+      return;
+    }
+    set[f] = f === 'reps' ? Math.round(v) : Math.round(v * 10) / 10;
+    if (f === 'weight') delete set.lb;
+  };
 
   A.wSave = () => {
     // Make sure the field being typed in is captured.
@@ -268,7 +286,11 @@
     w.exercises = w.exercises.filter((e) => e.name.trim()).map((e) => ({
       name: e.name.trim(),
       done: !!e.done,
-      sets: e.sets.filter((x) => x.reps !== '' || x.weight !== '').map((x) => ({
+      sets: e.sets.map((x) => ({ // never store anything out of range, whatever got typed
+        reps: x.reps === '' || R.numIn(x.reps, 0, 200) == null ? '' : Math.round(+x.reps),
+        weight: x.weight === '' || R.numIn(x.weight, 0, 1000) == null ? '' : +x.weight,
+        lb: x.lb,
+      })).filter((x) => x.reps !== '' || x.weight !== '').map((x) => ({
         reps: x.reps,
         weight: x.weight === '' ? ''
           : (x.lb != null && +x.weight === R.lbToKg(x.lb)) ? x.lb
@@ -280,6 +302,7 @@
       R.state.program.lastDone = s.programDay;
       const up = updatePlanWeights(R.state.program.week[s.programDay], w.exercises, s.date);
       if (up) setTimeout(() => R.toast('💪 ' + up + ' ready for next time: +2.5 kg'), 1600);
+      if (R.typoWarn) { const t = R.typoWarn.join(', '); R.typoWarn = null; setTimeout(() => R.toast('Plan weight not changed for ' + t + ': that jump looks like a typo. Change it in Edit day if it was real.', 7000), 3200); }
     }
     if (w.cal === '') w.cal = null;
     if (w.duration === '') w.duration = null;
@@ -303,6 +326,9 @@
       if (!item || !done.length) return;
       const heavyLb = Math.max(...done.map((x) => +x.weight));
       const kg = Math.round(R.lbToKg(heavyLb) * 2) / 2; // nearest 0.5 kg
+      // Typo guard: a jump of more than 50% over the plan's weight (e.g. 900 instead of 90) doesn't change the plan.
+      const prevKg = +(item.next || item.kg || 0);
+      if (prevKg > 0 && kg > prevKg * 1.5 + 10) { R.typoWarn = (R.typoWarn || []).concat(item.name + ' (' + kg + ' kg)'); return; }
       const atTop = done.filter((x) => +x.weight === heavyLb);
       const goal = topReps(item.reps);
       const hitAll = goal > 0 && atTop.length >= Math.min(+item.sets || 1, done.length) && atTop.every((x) => +x.reps >= goal);

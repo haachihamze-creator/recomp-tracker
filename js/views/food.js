@@ -302,7 +302,11 @@
     if (R.ui.sheet && R.ui.sheet.type === 'addFood') document.getElementById('results').innerHTML = resultsHtml(R.ui.sheet);
   };
   A.setMult = (el) => { R.ui.sheet.mult = +el.dataset.v; R.renderSheet(); };
-  A.customMult = (el) => { const v = parseFloat(el.value); if (v > 0) { R.ui.sheet.mult = v; R.renderSheet(); } };
+  A.customMult = (el) => {
+    const v = R.numIn(el.value, 0.05, 20);
+    if (v == null) { if (el.value !== '') R.toast('Portions must be between 0.05 and 20'); el.value = ''; return; }
+    R.ui.sheet.mult = Math.round(v * 100) / 100; R.renderSheet();
+  };
 
   function addItemsToTarget(target, items, presetId) {
     if (target.kind === 'meal') {
@@ -333,9 +337,11 @@
     R.closeSheet(); R.render(); R.toast(p.name + ' added');
   };
   A.quickAdd = () => {
-    const g = (id) => parseFloat(document.getElementById(id).value) || 0;
-    const cal = g('qCal');
-    if (!cal) { R.toast('Enter calories'); return; }
+    const raw = (id) => document.getElementById(id).value;
+    const g = (id) => R.numIn(raw(id), 0, 1000) || 0;
+    const cal = R.numIn(raw('qCal'), 1, 10000);
+    if (cal == null) { R.toast('Enter calories between 1 and 10,000'); return; }
+    if (['qP', 'qC', 'qF'].some((id) => raw(id) !== '' && R.numIn(raw(id), 0, 1000) == null)) { R.toast('Protein, carbs and fat must be 0 to 1,000 g'); return; }
     const name = document.getElementById('qName').value.trim() || 'Quick add';
     addItemsToTarget(R.ui.sheet.target, [{ fid: null, name, portion: 'estimate', mult: 1, base: [cal, g('qP'), g('qC'), g('qF'), 0, 0] }]);
     R.closeSheet(); R.render(); R.toast(name + ' added');
@@ -360,9 +366,10 @@
     <button class="btn primary block" style="margin-top:14px" data-act="saveCustomFood">Save food</button>`;
   A.saveCustomFood = () => {
     const v = (id) => document.getElementById(id).value;
-    const n = (id) => parseFloat(v(id)) || 0;
-    const name = v('cfName').trim();
+    const n = (id) => R.numIn(v(id), 0, id === 'cfCal' ? 10000 : 1000) || 0;
+    const name = v('cfName').trim().slice(0, 80);
     if (!name) { R.toast('Give the food a name'); return; }
+    if (['cfCal', 'cfP', 'cfC', 'cfF', 'cfFib', 'cfSug'].some((id) => v(id) !== '' && R.numIn(v(id), 0, id === 'cfCal' ? 10000 : 1000) == null)) { R.toast('Numbers must be 0 or more (calories up to 10,000)'); return; }
     const food = { id: R.uid('c'), name, cat: 'My foods', portion: v('cfPortion').trim() || '1 portion', base: [n('cfCal'), n('cfP'), n('cfC'), n('cfF'), n('cfFib'), n('cfSug')], custom: true };
     R.state.customFoods.push(food);
     R.state.favorites.push(food.id);
