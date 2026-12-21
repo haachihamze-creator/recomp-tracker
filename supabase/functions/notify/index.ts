@@ -16,7 +16,7 @@ const MSG: Record<string, Record<Kind, [string, string]>> = {
   ar: { nudge: ['اشتقنا إليك 💪', 'مرّت 3 أيام. سجّل وجبة واحدة اليوم لتبدأ سلسلتك من جديد.'], water: ['حان وقت شرب الماء 💧', 'اشرب كوبًا من الماء لتبقى على المسار اليوم.'], meal: ['حان وقت تسجيل الوجبة {n} 🍽️', 'صوّر أو أضف ما أكلته. يستغرق 10 ثوانٍ فقط.'], streak: ['سلسلتك تنتهي عند منتصف الليل 🔥', 'سجّل أي شيء اليوم للحفاظ عليها.'] },
   fr: { nudge: ['Tu nous manques 💪', 'Cela fait 3 jours. Enregistre un repas aujourd’hui pour relancer ta série.'], water: ["C'est l'heure de boire 💧", "Bois un verre d'eau pour rester sur la bonne voie aujourd'hui."], meal: ['C’est l’heure du repas {n} 🍽️', 'Prends une photo ou ajoute ce que tu as mangé. 10 secondes suffisent.'], streak: ['Ta série se termine à minuit 🔥', 'Enregistre n’importe quoi aujourd’hui pour la garder.'] },
 };
-const APP_URL = 'https://apexlog-recomp-afc303.netlify.app/';
+const APP_URL = 'https://recomp-1kn.pages.dev/';
 
 // The person's local date (YYYY-MM-DD), matching what push_due compares against.
 const tzCache = new Map<string, number>();

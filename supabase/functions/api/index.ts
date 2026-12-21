@@ -6,7 +6,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 
 // Only the app's own pages (and the future phone app) may call this API from a browser.
-const ORIGINS = ['https://apexlog-recomp-afc303.netlify.app', 'capacitor://localhost', 'https://localhost', 'http://localhost', 'http://127.0.0.1:5500', 'http://localhost:5500', 'http://localhost:5510', 'http://localhost:5523'];
+const ORIGINS = ['https://recomp-1kn.pages.dev', 'https://apexlog-recomp-afc303.netlify.app', 'capacitor://localhost', 'https://localhost', 'http://localhost', 'http://127.0.0.1:5500', 'http://localhost:5500', 'http://localhost:5510', 'http://localhost:5523'];
 let CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': ORIGINS[0],
   'Vary': 'Origin',
@@ -304,8 +304,8 @@ Person's data (JSON): ${context}`;
       if (!subs || !subs.length) return json({ error: "This phone isn't registered for notifications yet. Turn on Phone notifications first." }, 400);
       const { data: cfg } = await admin.rpc('server_config');
       if (!cfg?.vapid_private) return json({ error: 'Notifications are not set up on the server yet.' }, 500);
-      webpush.setVapidDetails('https://apexlog-recomp-afc303.netlify.app/', cfg.vapid_public, cfg.vapid_private);
-      const payload = JSON.stringify({ title: 'Recomp notifications work ✅', body: "You'll get your water, meal and streak reminders here.", url: 'https://apexlog-recomp-afc303.netlify.app/', tag: 'test' });
+      webpush.setVapidDetails('https://recomp-1kn.pages.dev/', cfg.vapid_public, cfg.vapid_private);
+      const payload = JSON.stringify({ title: 'Recomp notifications work ✅', body: "You'll get your water, meal and streak reminders here.", url: 'https://recomp-1kn.pages.dev/', tag: 'test' });
       let sent = 0;
       for (const s of subs) {
         try {
